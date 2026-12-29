@@ -6,7 +6,10 @@
 
   const VIEW_W = 960;
   const VIEW_H = 540;
-  const TOTAL_KEYS = 4;
+  const LEVELS = window.ManorData.LEVELS;
+  let currentLevelIndex = 0;
+  let currentLevel = LEVELS[0];
+  let TOTAL_KEYS = currentLevel.cluesRequired;
 
   // --- DOM Elements ---
   const canvas = document.getElementById("gameCanvas");
@@ -64,12 +67,14 @@
   };
 
   let gameState = STATE.TITLE;
-  let manor = window.ManorData.createManorData();
+  let manor = window.ManorData.createManorData(0);
   let lastTimestamp = 0;
   let elapsedTime = 0;
+  let timeRemaining = currentLevel.timeLimit;
   let worldTime = 0;
   let keysCollected = 0;
   let damageTaken = 0;
+  let totalDamageTaken = 0;
   let shadeAwakened = false;
 
   // Effects
@@ -144,13 +149,14 @@
 
   function createEnemy(spawn, isShade) {
     const startWaypoint = Math.floor(Math.random() * manor.patrol.length);
+    const spd = currentLevel.ghostSpeed;
     return {
       x: spawn.x,
       y: spawn.y,
       radius: 13,
       angle: Math.PI / 2,
       isShade: Boolean(isShade),
-      active: !isShade,
+      active: isShade ? Boolean(currentLevel.shadeStartsActive) : true,
       state: "patrol", // patrol | investigate | chase | search
       patrolIdx: startWaypoint,
       targetX: manor.patrol[startWaypoint].x,
@@ -160,9 +166,9 @@
       searchTimer: 0,
       stateCooldown: 0,
       hoverPhase: Math.random() * Math.PI * 2,
-      speedPatrol: isShade ? 68 : 74,
-      speedInvestigate: isShade ? 96 : 104,
-      speedChase: isShade ? 132 : 146,
+      speedPatrol: isShade ? spd.patrol - 6 : spd.patrol,
+      speedInvestigate: isShade ? spd.investigate - 8 : spd.investigate,
+      speedChase: isShade ? spd.chase - 12 : spd.chase,
       trail: [],
       stuckTimer: 0,
       prevX: spawn.x,
@@ -171,17 +177,25 @@
     };
   }
 
-  function resetGame(targetState = STATE.PLAYING) {
-    manor = window.ManorData.createManorData();
+  function resetGame(targetState = STATE.PLAYING, levelIdx = 0) {
+    currentLevelIndex = Math.max(0, Math.min(LEVELS.length - 1, levelIdx));
+    currentLevel = LEVELS[currentLevelIndex];
+    TOTAL_KEYS = currentLevel.cluesRequired;
+
+    manor = window.ManorData.createManorData(currentLevelIndex);
     player = createPlayer();
     enemies = manor.wraithSpawns.map((s) => createEnemy(s, s.isShade));
     bloodRipples = [];
     initDustMotes();
 
-    elapsedTime = 0;
+    if (levelIdx === 0) {
+      elapsedTime = 0;
+      totalDamageTaken = 0;
+    }
+    timeRemaining = currentLevel.timeLimit;
     keysCollected = 0;
     damageTaken = 0;
-    shadeAwakened = false;
+    shadeAwakened = Boolean(currentLevel.shadeStartsActive);
     shakeMag = 0;
     damageFlash = 0;
     lightningAlpha = 0;
@@ -189,7 +203,11 @@
     pendingThunder = -1;
     currentRoomName = "";
     roomBanner = { text: "", timer: 0 };
-    toast = { text: "FIND 4 MANOR KEYS TO UNLOCK THE FRONT GATE", color: "#d9a056", timer: 4.5 };
+    toast = {
+      text: `LEVEL ${currentLevel.number}: ${currentLevel.name} — FIND ${TOTAL_KEYS} CLUES`,
+      color: currentLevel.theme.accent,
+      timer: 4.5,
+    };
 
     camera.x = player.x - VIEW_W / 2;
     camera.y = player.y - VIEW_H / 2;
@@ -198,7 +216,7 @@
     setState(targetState);
     if (targetState === STATE.PLAYING) {
       updateRoomDiscovery();
-      showRoomBanner("GRAND FOYER");
+      showRoomBanner(`LEVEL ${currentLevel.number}: ${currentLevel.name}`);
       revealFogAround(player.x, player.y, 4);
     }
   }
@@ -242,7 +260,7 @@
   function isSolidTile(col, row) {
     if (col < 0 || row < 0 || col >= manor.cols || row >= manor.rows) return true;
     const ch = manor.tiles[row][col];
-    if (ch === "#" || ch === "T") return true;
+    if (ch === "#" || ch === "T" || ch === "O") return true;
     if (ch === "G" && keysCollected < TOTAL_KEYS) return true;
     return false;
   }
@@ -406,16 +424,24 @@
     }
   }
 
-  function triggerGameOver() {
+  function triggerGameOver(reason = "") {
     audio.playDamage();
     setState(STATE.GAMEOVER);
-    ui.gameOverStats.textContent = `KEYS FOUND: ${keysCollected} / ${TOTAL_KEYS}   •   TIME: ${formatTime(elapsedTime)}`;
+    const prefix = reason ? `${reason}   •   ` : "";
+    ui.gameOverStats.textContent = `${prefix}LEVEL ${currentLevel.number}/4 (${currentLevel.name})   •   CLUES: ${keysCollected}/${TOTAL_KEYS}   •   TIME: ${formatTime(elapsedTime)}`;
   }
 
   function triggerVictory() {
+    if (currentLevelIndex < LEVELS.length - 1) {
+      audio.playVictory();
+      totalDamageTaken += damageTaken;
+      resetGame(STATE.PLAYING, currentLevelIndex + 1);
+      return;
+    }
+    totalDamageTaken += damageTaken;
     audio.playVictory();
     setState(STATE.VICTORY);
-    ui.victoryStats.textContent = `TIME: ${formatTime(elapsedTime)}   •   DAMAGE TAKEN: ${Math.round(damageTaken)}   •   KEYS: ${keysCollected}/${TOTAL_KEYS}`;
+    ui.victoryStats.textContent = `ALL 4 LEVELS CLEARED   •   TIME: ${formatTime(elapsedTime)}   •   TOTAL DAMAGE: ${Math.round(totalDamageTaken)}`;
   }
 
   // --- Update Loop ---
@@ -441,6 +467,11 @@
     if (gameState !== STATE.PLAYING) return;
 
     elapsedTime += dt;
+    timeRemaining = Math.max(0, timeRemaining - dt);
+    if (timeRemaining <= 0) {
+      triggerGameOver("TIME EXPIRED");
+      return;
+    }
     shakeMag = Math.max(0, shakeMag - dt * 18);
     damageFlash = Math.max(0, damageFlash - dt * 1.9);
     if (roomBanner.timer > 0) roomBanner.timer -= dt;
@@ -892,10 +923,10 @@
           ctx.lineWidth = 1;
           ctx.strokeRect(x + 0.5, y + 0.5, T - 1, T - 1);
         } else if (ch === "c") {
-          // Worn crimson manor carpet
-          ctx.fillStyle = (r + c) % 2 === 0 ? "#3f1720" : "#38141c";
+          // Level-themed worn manor carpet
+          ctx.fillStyle = (r + c) % 2 === 0 ? currentLevel.theme.carpetA : currentLevel.theme.carpetB;
           ctx.fillRect(x, y, T, T);
-          ctx.fillStyle = "rgba(182, 134, 68, 0.08)";
+          ctx.fillStyle = "rgba(224, 183, 116, 0.08)";
           ctx.fillRect(x + 4, y + 4, T - 8, T - 8);
         } else if (ch === "G") {
           // Front Gate threshold
@@ -982,6 +1013,21 @@
           ctx.strokeStyle = "#1c110c";
           ctx.lineWidth = 1.5;
           ctx.strokeRect(x + 3, y + 3, T - 6, T - 6);
+        } else if (ch === "O") {
+          // Level-specific barricades / obstacles
+          ctx.fillStyle = "rgba(0,0,0,0.5)";
+          ctx.fillRect(x + 5, y + 8, T - 4, T - 5);
+          ctx.fillStyle = currentLevel.theme.obstacleFill;
+          ctx.fillRect(x + 4, y + 4, T - 8, T - 8);
+          ctx.strokeStyle = currentLevel.theme.obstacleTrim;
+          ctx.lineWidth = 1.8;
+          ctx.strokeRect(x + 4, y + 4, T - 8, T - 8);
+          ctx.beginPath();
+          ctx.moveTo(x + 6, y + 6);
+          ctx.lineTo(x + T - 6, y + T - 6);
+          ctx.moveTo(x + T - 6, y + 6);
+          ctx.lineTo(x + 6, y + T - 6);
+          ctx.stroke();
         } else if (ch === "G") {
           // Locked or Unlocked Iron Front Gate
           const unlocked = keysCollected >= TOTAL_KEYS;
@@ -1259,7 +1305,7 @@
 
     lightCtx.globalCompositeOperation = "source-over";
     lightCtx.clearRect(0, 0, VIEW_W, VIEW_H);
-    lightCtx.fillStyle = `rgba(4, 5, 11, ${baseDark})`;
+    lightCtx.fillStyle = gameState === STATE.TITLE ? "rgba(10, 4, 18, 0.68)" : currentLevel.theme.fogColor;
     lightCtx.fillRect(0, 0, VIEW_W, VIEW_H);
 
     // Cut out light sources
@@ -1573,11 +1619,11 @@
     ctx.arc(px, py, 2.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Timer below minimap
+    // Timer below minimap (countdown turns crimson under 30s)
     ctx.font = "600 10px Consolas, monospace";
     ctx.textAlign = "right";
-    ctx.fillStyle = "#9e948c";
-    ctx.fillText(formatTime(elapsedTime), ox + mw, oy + mh + 15);
+    ctx.fillStyle = timeRemaining <= 30 ? "#ff4d63" : currentLevel.theme.accent;
+    ctx.fillText(`L${currentLevel.number}/4  ${formatTime(timeRemaining)}`, ox + mw, oy + mh + 15);
   }
 
   // --- Main Loop ---

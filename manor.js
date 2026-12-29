@@ -41,6 +41,100 @@
   const COLS = RAW_MAP[0].length;
   const ROWS = RAW_MAP.length;
 
+  // Four distinct Haunted Manor level configurations
+  const LEVELS = [
+    {
+      index: 0,
+      number: 1,
+      name: "THE GRAND FOYER",
+      cluesRequired: 3,
+      timeLimit: 180,
+      ghostSpeed: { patrol: 64, investigate: 90, chase: 124 },
+      shadeStartsActive: false,
+      obstacleCount: 2,
+      theme: {
+        accent: "#b978f0",
+        fogColor: "rgba(12, 5, 22, 0.90)",
+        carpetA: "#3f1720",
+        carpetB: "#36131c",
+        obstacleFill: "#3a241b",
+        obstacleTrim: "#7a533c",
+        hudBorder: "rgba(168, 102, 232, 0.48)",
+      },
+    },
+    {
+      index: 1,
+      number: 2,
+      name: "WHISPERING LIBRARY",
+      cluesRequired: 4,
+      timeLimit: 165,
+      ghostSpeed: { patrol: 74, investigate: 104, chase: 142 },
+      shadeStartsActive: false,
+      obstacleCount: 4,
+      theme: {
+        accent: "#6cb8e6",
+        fogColor: "rgba(6, 14, 26, 0.91)",
+        carpetA: "#1c2c42",
+        carpetB: "#162438",
+        obstacleFill: "#2a2018",
+        obstacleTrim: "#68829e",
+        hudBorder: "rgba(108, 184, 230, 0.48)",
+      },
+    },
+    {
+      index: 2,
+      number: 3,
+      name: "CURSED CONSERVATORY",
+      cluesRequired: 5,
+      timeLimit: 150,
+      ghostSpeed: { patrol: 84, investigate: 118, chase: 158 },
+      shadeStartsActive: true,
+      obstacleCount: 6,
+      theme: {
+        accent: "#5cc494",
+        fogColor: "rgba(5, 18, 13, 0.92)",
+        carpetA: "#163528",
+        carpetB: "#122b20",
+        obstacleFill: "#1c2e22",
+        obstacleTrim: "#4d8a67",
+        hudBorder: "rgba(92, 196, 148, 0.48)",
+      },
+    },
+    {
+      index: 3,
+      number: 4,
+      name: "THE FINAL NIGHTMARE",
+      cluesRequired: 6,
+      timeLimit: 135,
+      ghostSpeed: { patrol: 94, investigate: 132, chase: 174 },
+      shadeStartsActive: true,
+      obstacleCount: 8,
+      theme: {
+        accent: "#e34662",
+        fogColor: "rgba(22, 4, 10, 0.94)",
+        carpetA: "#4a121c",
+        carpetB: "#3d0e17",
+        obstacleFill: "#2e1217",
+        obstacleTrim: "#a83649",
+        hudBorder: "rgba(227, 70, 98, 0.56)",
+      },
+    },
+  ];
+
+  // Safe walkable tiles where extra level obstacles can be placed without blocking doors
+  const OBSTACLE_CANDIDATES = [
+    { col: 7, row: 3 },
+    { col: 28, row: 3 },
+    { col: 14, row: 6 },
+    { col: 21, row: 6 },
+    { col: 7, row: 12 },
+    { col: 28, row: 12 },
+    { col: 14, row: 19 },
+    { col: 21, row: 19 },
+    { col: 7, row: 21 },
+    { col: 28, row: 21 },
+  ];
+
   const ROOMS = [
     { name: "CONSERVATORY", x1: 1, y1: 1, x2: 10, y2: 7, floor: "stone" },
     { name: "GRAND HALL", x1: 12, y1: 1, x2: 23, y2: 7, floor: "wood" },
@@ -89,7 +183,7 @@
     { col: 34, row: 11, label: "PANTRY" },
   ];
 
-  // Candidate spots for the 4 Brass Manor Keys (one chosen per wing/quadrant for fair pacing)
+  // Candidate spots for Brass Manor Keys / Clues (distributed across all wings)
   const KEY_CANDIDATES = [
     // Northwest / Conservatory
     [
@@ -115,10 +209,15 @@
       { col: 33, row: 22 },
       { col: 27, row: 16 },
     ],
-    // Bonus far Grand Hall
+    // Grand Hall / Upper
     [
       { col: 18, row: 3 },
       { col: 17, row: 5 },
+    ],
+    // Atrium / Center
+    [
+      { col: 13, row: 13 },
+      { col: 22, row: 13 },
     ],
   ];
 
@@ -155,9 +254,27 @@
     { col: 17.5, row: 18 },
   ];
 
-  function createManorData() {
+  function createManorData(levelIndex = 0) {
+    const safeIndex = Math.max(0, Math.min(LEVELS.length - 1, levelIndex));
+    const levelConfig = LEVELS[safeIndex];
     const tiles = RAW_MAP.map((row) => row.split(""));
     const explored = Array.from({ length: ROWS }, () => new Uint8Array(COLS));
+
+    // Place level-specific obstacles onto the map
+    const obstacles = [...OBSTACLE_CANDIDATES]
+      .sort(() => Math.random() - 0.5)
+      .slice(0, levelConfig.obstacleCount)
+      .map((spot) => {
+        tiles[spot.row][spot.col] = "O";
+        return {
+          col: spot.col,
+          row: spot.row,
+          x: spot.col * TILE,
+          y: spot.row * TILE,
+          w: TILE,
+          h: TILE,
+        };
+      });
 
     // Deterministic decorative scuffs / cracks / cobwebs
     const decals = [];
@@ -185,8 +302,11 @@
       }
     }
 
-    // Choose 4 distinct randomized keys from different wings
-    const shuffledGroups = [...KEY_CANDIDATES].sort(() => Math.random() - 0.5).slice(0, 4);
+    // Choose randomized clues/keys matching the current level requirement
+    const clueTarget = levelConfig.cluesRequired;
+    const shuffledGroups = [...KEY_CANDIDATES]
+      .sort(() => Math.random() - 0.5)
+      .slice(0, Math.min(clueTarget, KEY_CANDIDATES.length));
     const keys = shuffledGroups.map((group, idx) => {
       const pick = group[Math.floor(Math.random() * group.length)];
       return {
@@ -239,9 +359,11 @@
       rows: ROWS,
       width: COLS * TILE,
       height: ROWS * TILE,
+      level: levelConfig,
       tiles,
       explored,
       rooms: ROOMS,
+      obstacles,
       decals,
       keys,
       batteries,
@@ -281,6 +403,7 @@
     TILE,
     COLS,
     ROWS,
+    LEVELS,
     createManorData,
     getRoomAt,
   };
