@@ -1789,6 +1789,16 @@
     }, { passive: false });
   }
 
+  // Character Selector Buttons
+  document.querySelectorAll(".char-btn[data-char]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".char-btn[data-char]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      selectedCharacterKey = btn.dataset.char;
+      player = initializeCharacter(selectedCharacterKey);
+    });
+  });
+
   // Boot the game in Title mode with the live haunted manor background
   resetGame(STATE.TITLE);
   requestAnimationFrame(loop);
