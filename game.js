@@ -577,6 +577,7 @@
 
     updateBloodRipples(dt);
     updatePlayer(dt);
+    updateMovingObstacles(dt);
     updatePickups(dt);
     const closestThreat = updateEnemies(dt);
     audio.updateTension(dt, closestThreat);
@@ -1030,6 +1031,7 @@
     renderPlayer();
     renderEnemies();
     renderBloodRipples();
+    renderMovingObstacles();
     renderManorWalls();
     renderDustMotes();
 
@@ -1547,6 +1549,71 @@
       ctx.arc(eyeOffsetX + 3.6, eyeOffsetY, 2.1, 0, Math.PI * 2);
       ctx.fill();
 
+      ctx.restore();
+    }
+  }
+
+  function updateMovingObstacles(dt) {
+    if (!manor.movingObstacles) return;
+    for (let i = 0; i < manor.movingObstacles.length; i++) {
+      const o = manor.movingObstacles[i];
+      o.x += o.vx * dt;
+      o.y += o.vy * dt;
+
+      // Boundary detection & direction reversal
+      if (o.vx !== 0) {
+        if (o.x <= o.minX) { o.x = o.minX; o.vx = Math.abs(o.vx); }
+        else if (o.x + o.w >= o.maxX) { o.x = o.maxX - o.w; o.vx = -Math.abs(o.vx); }
+      }
+      if (o.vy !== 0) {
+        if (o.y <= o.minY) { o.y = o.minY; o.vy = Math.abs(o.vy); }
+        else if (o.y + o.h >= o.maxY) { o.y = o.maxY - o.h; o.vy = -Math.abs(o.vy); }
+      }
+
+      // Circle vs AABB collision with player
+      if (!player.hiding && player.invulnTimer <= 0) {
+        const cx = Math.max(o.x, Math.min(player.x, o.x + o.w));
+        const cy = Math.max(o.y, Math.min(player.y, o.y + o.h));
+        const dx = player.x - cx;
+        const dy = player.y - cy;
+        if (dx * dx + dy * dy < player.radius * player.radius) {
+          player.hearts = Math.max(0, player.hearts - 1);
+          player.health = Math.round((player.hearts / player.maxHearts) * player.maxHealth);
+          damageTaken += 1;
+          player.invulnTimer = 2.0;
+          damageFlash = 0.85;
+          shakeMag = 9;
+          bloodRipples.push({ x: player.x, y: player.y, r: 8, life: 0.7 });
+          if (player.hearts <= 0) {
+            triggerGameOver("CRUSHED BY HAUNTED BARRIER");
+            return;
+          } else {
+            player.x = manor.playerSpawn.x;
+            player.y = manor.playerSpawn.y;
+            resolveCircleWorldCollision(player);
+            audio.playDamage();
+            showToast(`BARRIER HIT! ${player.hearts}/${player.maxHearts} HEARTS LEFT`, "#ff4d63", 2.2);
+          }
+        }
+      }
+    }
+  }
+
+  function renderMovingObstacles() {
+    if (!manor.movingObstacles) return;
+    const accent = currentLevel.theme.accent;
+    for (let i = 0; i < manor.movingObstacles.length; i++) {
+      const o = manor.movingObstacles[i];
+      ctx.save();
+      ctx.fillStyle = "rgba(0,0,0,0.48)";
+      ctx.fillRect(o.x + 3, o.y + 5, o.w, o.h);
+      ctx.fillStyle = "#1c1226";
+      ctx.fillRect(o.x, o.y, o.w, o.h);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(o.x + 0.5, o.y + 0.5, o.w - 1, o.h - 1);
+      ctx.fillStyle = "#ff4d63";
+      ctx.fillRect(o.x + o.w / 2 - 4, o.y + o.h / 2 - 2, 8, 4);
       ctx.restore();
     }
   }

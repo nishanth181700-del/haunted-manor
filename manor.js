@@ -357,6 +357,17 @@
 
     const patrol = PATROL_POINTS.map((p) => ({ x: p.col * TILE, y: p.row * TILE }));
 
+    // Moving horizontal & vertical obstacles scaled per level
+    const movingTemplates = [
+      { x: 15 * TILE, y: 18 * TILE, w: 34, h: 18, vx: 72, vy: 0, minX: 13 * TILE, maxX: 22 * TILE, minY: 18 * TILE, maxY: 18 * TILE },
+      { x: 10 * TILE, y: 10 * TILE, w: 18, h: 34, vx: 0, vy: 68, minX: 10 * TILE, maxX: 10 * TILE, minY: 9 * TILE, maxY: 14 * TILE },
+      { x: 15 * TILE, y: 6 * TILE, w: 34, h: 18, vx: 88, vy: 0, minX: 13 * TILE, maxX: 22 * TILE, minY: 6 * TILE, maxY: 6 * TILE },
+      { x: 25 * TILE, y: 11 * TILE, w: 18, h: 34, vx: 0, vy: 82, minX: 25 * TILE, maxX: 25 * TILE, minY: 9 * TILE, maxY: 14 * TILE },
+    ];
+    const movingObstacles = movingTemplates
+      .slice(0, Math.min(levelConfig.number, movingTemplates.length))
+      .map((o) => ({ ...o }));
+
     return {
       tileSize: TILE,
       cols: COLS,
@@ -368,6 +379,7 @@
       explored,
       rooms: ROOMS,
       obstacles,
+      movingObstacles,
       decals,
       keys,
       batteries,
