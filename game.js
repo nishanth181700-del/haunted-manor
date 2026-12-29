@@ -333,6 +333,39 @@
     player = createPlayer();
     const spawnList = manor.wraithSpawns.slice(0, currentLevel.ghostCount || 2);
     enemies = spawnList.map((s) => createEnemy(s, s.isShade));
+
+    // Spawn THE DARK LORD boss in Level 4
+    if (currentLevelIndex === 3) {
+      enemies.push({
+        x: 18 * manor.tileSize,
+        y: 6 * manor.tileSize,
+        radius: 26,
+        angle: Math.PI / 2,
+        styleKey: "darklord",
+        style: GHOST_STYLES.wraith,
+        isBoss: true,
+        isShade: false,
+        active: true,
+        state: "patrol",
+        patrolIdx: 0,
+        targetX: manor.patrol[0].x,
+        targetY: manor.patrol[0].y,
+        lastSeenX: 18 * manor.tileSize,
+        lastSeenY: 6 * manor.tileSize,
+        searchTimer: 0,
+        stateCooldown: 0,
+        stunTimer: 0,
+        hoverPhase: 0,
+        speedPatrol: 66,
+        speedInvestigate: 92,
+        speedChase: 126,
+        trail: [],
+        stuckTimer: 0,
+        prevX: 18 * manor.tileSize,
+        prevY: 6 * manor.tileSize,
+        avoidAngle: 0,
+      });
+    }
     bloodRipples = [];
     particles = [];
     initDustMotes();
@@ -348,7 +381,7 @@
     investigateProgress = 0;
     flashCooldown = 0;
     flashBurst.active = false;
-    maxBossHealth = 100 + currentLevelIndex * 25;
+    maxBossHealth = currentLevelIndex === 3 ? 4 : 100 + currentLevelIndex * 25;
     bossHealth = maxBossHealth;
     damageTaken = 0;
     shadeAwakened = Boolean(currentLevel.shadeStartsActive);
@@ -546,11 +579,32 @@
       const dx = e.x - player.x;
       const dy = e.y - player.y;
       const d = Math.hypot(dx, dy);
-      if (d <= 165) {
-        e.stunTimer = 2.8;
+      if (d <= (e.isBoss ? 185 : 165)) {
+        e.stunTimer = e.isBoss ? 2.6 : 2.8;
         stunnedCount++;
-        score += 50;
-        spawnParticles(e.x, e.y, 14, ["#fff5b8", "#9be8ff", "#d4a8ff"], 55, 165, 2, 4.5, 0.65);
+        score += e.isBoss ? 200 : 50;
+        spawnParticles(
+          e.x,
+          e.y,
+          e.isBoss ? 26 : 14,
+          e.isBoss ? ["#ff6b8a", "#e08aff", "#ffe680"] : ["#fff5b8", "#9be8ff", "#d4a8ff"],
+          55,
+          185,
+          2,
+          5,
+          0.75
+        );
+        if (e.isBoss) {
+          bossHealth = Math.max(0, bossHealth - 1);
+          if (bossHealth <= 0) {
+            e.active = false;
+            score += 1000;
+            spawnParticles(e.x, e.y, 40, ["#ff4d6d", "#e38aff", "#ffe896"], 70, 230, 3, 6.5, 1.0);
+            showToast("THE DARK LORD DEFEATED! +1000 PTS", "#ffe896", 3.2);
+          } else {
+            showToast(`DARK LORD HIT! ${bossHealth}/${maxBossHealth} HP LEFT`, "#ff6b8a", 2.0);
+          }
+        }
         if (d > 0.1) {
           e.x += (dx / d) * 26;
           e.y += (dy / d) * 26;
@@ -1648,9 +1702,68 @@
         ctx.fill();
       }
 
-      const hover = Math.sin(e.hoverPhase) * st.hoverAmp;
+      const hover = Math.sin(e.hoverPhase) * (e.isBoss ? 6.5 : st.hoverAmp);
       ctx.save();
       ctx.translate(e.x, e.y + hover);
+
+      if (e.isBoss) {
+        // THE DARK LORD unique towering boss visuals
+        const bAura = ctx.createRadialGradient(0, 0, 8, 0, 0, 62);
+        bAura.addColorStop(0, "rgba(218, 42, 86, 0.62)");
+        bAura.addColorStop(0.55, "rgba(138, 36, 198, 0.34)");
+        bAura.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = bAura;
+        ctx.beginPath();
+        ctx.arc(0, 0, 62, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Orbiting dark ember runes
+        for (let r = 0; r < 4; r++) {
+          const ang = worldTime * 2.2 + (r * Math.PI * 2) / 4;
+          ctx.fillStyle = "#ffe07d";
+          ctx.beginPath();
+          ctx.arc(Math.cos(ang) * 34, Math.sin(ang) * 26, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Giant obsidian-crimson cloak
+        ctx.fillStyle = "#160612";
+        ctx.strokeStyle = "#e34662";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -34);
+        ctx.bezierCurveTo(30, -24, 34, 12, 22, 34);
+        ctx.lineTo(10, 24 + Math.sin(e.hoverPhase * 1.8) * 5);
+        ctx.lineTo(0, 38);
+        ctx.lineTo(-10, 24 + Math.cos(e.hoverPhase * 1.5) * 5);
+        ctx.lineTo(-22, 34);
+        ctx.bezierCurveTo(-34, 12, -30, -24, 0, -34);
+        ctx.fill();
+        ctx.stroke();
+
+        // Horned shadow crown
+        ctx.fillStyle = "#f2c863";
+        ctx.beginPath();
+        ctx.moveTo(-12, -26);
+        ctx.lineTo(-18, -42);
+        ctx.lineTo(-5, -31);
+        ctx.lineTo(0, -45);
+        ctx.lineTo(5, -31);
+        ctx.lineTo(18, -42);
+        ctx.lineTo(12, -26);
+        ctx.closePath();
+        ctx.fill();
+
+        // Blazing eyes
+        ctx.fillStyle = e.stunTimer > 0 ? "#8ce8ff" : "#ffea70";
+        ctx.beginPath();
+        ctx.ellipse(-8, -10, 4.2, 2.8, -0.2, 0, Math.PI * 2);
+        ctx.ellipse(8, -10, 4.2, 2.8, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+        continue;
+      }
 
       // Eerie glowing aura
       const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, 38);
@@ -2025,10 +2138,14 @@
     ctx.font = "600 10px Georgia, serif";
     ctx.textAlign = "left";
     ctx.fillStyle = "#f6d4dc";
-    ctx.fillText("THE WRAITH (BOSS)", bx + 8, 26);
+    ctx.fillText(currentLevelIndex === 3 ? "THE DARK LORD" : "THE WRAITH (BOSS)", bx + 8, 26);
     ctx.textAlign = "right";
     ctx.font = "600 10px Consolas, monospace";
-    ctx.fillText(`${bossHealth}/${maxBossHealth}`, bx + bw - 8, 26);
+    ctx.fillText(
+      currentLevelIndex === 3 ? `${bossHealth} / ${maxBossHealth} HP` : `${bossHealth}/${maxBossHealth}`,
+      bx + bw - 8,
+      26
+    );
     ctx.fillStyle = "rgba(255,255,255,0.10)";
     ctx.fillRect(bx + 8, 32, bw - 16, 7);
     ctx.fillStyle = bossHealth <= maxBossHealth * 0.3 ? "#ff3b5c" : "#b82848";
