@@ -606,9 +606,9 @@
           bossHealth = Math.max(0, bossHealth - 1);
           if (bossHealth <= 0) {
             e.active = false;
-            score += 1000;
+            score += 1500;
             spawnParticles(e.x, e.y, 40, ["#ff4d6d", "#e38aff", "#ffe896"], 70, 230, 3, 6.5, 1.0);
-            showToast("THE DARK LORD DEFEATED! +1000 PTS", "#ffe896", 3.2);
+            showToast("THE DARK LORD DEFEATED! +1500 PTS", "#ffe896", 3.2);
           } else {
             showToast(`DARK LORD HIT! ${bossHealth}/${maxBossHealth} HP LEFT`, "#ff6b8a", 2.0);
           }
