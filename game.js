@@ -171,6 +171,8 @@
       sprintSpeed: profile.sprintSpeed,
       health: profile.maxHealth,
       maxHealth: profile.maxHealth,
+      hearts: 3,
+      maxHearts: 3,
       stamina: profile.maxStamina,
       maxStamina: profile.maxStamina,
       exhausted: false,
@@ -937,30 +939,28 @@
         resolveCircleWorldCollision(e);
       }
 
-      // Attack / Contact Damage
+      // Attack / Contact Damage (3-Heart Health System)
       if (!player.hiding && player.invulnTimer <= 0 && dist < player.radius + e.radius + 4) {
-        const dmg = e.isShade ? 26 : 34;
-        player.health = Math.max(0, player.health - dmg);
-        damageTaken += dmg;
-        player.invulnTimer = 1.65;
-        e.stunTimer = 2.4; // Temporary stun on hit so player can escape
-        damageFlash = 0.85;
-        shakeMag = 10;
-        bloodRipples.push({ x: player.x, y: player.y, r: 8, life: 0.7 });
+        player.hearts = Math.max(0, player.hearts - 1);
+        player.health = Math.round((player.hearts / player.maxHearts) * player.maxHealth);
+        damageTaken += 1;
+        player.invulnTimer = 2.0;
+        e.stunTimer = 2.4; // Temporary stun on hit
+        damageFlash = 0.92;
+        shakeMag = 11;
+        bloodRipples.push({ x: player.x, y: player.y, r: 8, life: 0.75 });
 
-        // Knockback away from entity
-        const nx = dist > 0.01 ? dx / dist : 0;
-        const ny = dist > 0.01 ? dy / dist : 1;
-        player.x += nx * 30;
-        player.y += ny * 30;
-        resolveCircleWorldCollision(player);
-
-        if (player.health <= 0) {
-          triggerGameOver();
+        if (player.hearts <= 0) {
+          triggerGameOver("ALL 3 HEARTS LOST");
           return 1;
         } else {
+          // Reset player to safe starting position at the Grand Foyer
+          player.x = manor.playerSpawn.x;
+          player.y = manor.playerSpawn.y;
+          player.flashlightOn = true;
+          resolveCircleWorldCollision(player);
           audio.playDamage();
-          showToast("THE WRAITH STRUCK YOU! RUN!", "#df3a4b", 1.8);
+          showToast(`HIT! ${player.hearts} / ${player.maxHearts} HEARTS REMAINING`, "#ff4d63", 2.4);
         }
       }
     }
@@ -1769,7 +1769,17 @@
       ctx.fillRect(26, y + 12, 194 * pct, 6);
     };
 
-    drawBar(22, "HEALTH", player.health, player.maxHealth, "#c63747", "#ff263d");
+    // 3-Heart Health row
+    ctx.font = "600 10px Consolas, monospace";
+    ctx.fillStyle = "#e6daf2";
+    ctx.textAlign = "left";
+    ctx.fillText("HEARTS", 26, 30);
+    ctx.textAlign = "right";
+    ctx.font = "700 14px Georgia, serif";
+    for (let h = 0; h < player.maxHearts; h++) {
+      ctx.fillStyle = h < player.hearts ? "#ff3b5c" : "rgba(255, 255, 255, 0.16)";
+      ctx.fillText("♥", 184 + h * 18, 32);
+    }
     drawBar(44, "STAMINA", player.stamina, player.maxStamina, "#6fa887", "#d9a056");
     drawBar(66, player.flashlightOn ? "LIGHT ON" : "LIGHT OFF", player.battery, player.maxBattery, "#e8c26b", "#df3a4b");
 
