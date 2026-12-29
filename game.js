@@ -2507,39 +2507,45 @@
     ui.audioIcon.textContent = muted ? "SFX OFF" : "SFX ON";
   });
 
-  // Touch Controls
+  // Touch & Pointer Controls (supports touchscreens and mouse testing)
   document.querySelectorAll(".touch-dpad button[data-dir]").forEach((btn) => {
     const dir = btn.dataset.dir;
     const setDir = (on) => (evt) => {
       evt.preventDefault();
       touchState[dir] = on;
     };
-    btn.addEventListener("touchstart", setDir(true), { passive: false });
-    btn.addEventListener("touchend", setDir(false), { passive: false });
-    btn.addEventListener("touchcancel", setDir(false), { passive: false });
+    btn.addEventListener("pointerdown", setDir(true));
+    btn.addEventListener("pointerup", setDir(false));
+    btn.addEventListener("pointercancel", setDir(false));
+    btn.addEventListener("pointerleave", setDir(false));
   });
 
   if (ui.touchLightBtn) {
-    ui.touchLightBtn.addEventListener("touchstart", (e) => {
+    ui.touchLightBtn.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      toggleFlashlight();
-    }, { passive: false });
+      triggerFlashAttack();
+    });
   }
   if (ui.touchInteractBtn) {
-    ui.touchInteractBtn.addEventListener("touchstart", (e) => {
+    ui.touchInteractBtn.addEventListener("pointerdown", (e) => {
       e.preventDefault();
+      keysDown.add("KeyE");
       tryInteract();
-    }, { passive: false });
+    });
+    const releaseSearch = () => keysDown.delete("KeyE");
+    ui.touchInteractBtn.addEventListener("pointerup", releaseSearch);
+    ui.touchInteractBtn.addEventListener("pointercancel", releaseSearch);
+    ui.touchInteractBtn.addEventListener("pointerleave", releaseSearch);
   }
   if (ui.touchSprintBtn) {
-    ui.touchSprintBtn.addEventListener("touchstart", (e) => {
+    ui.touchSprintBtn.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       touchState.sprint = true;
-    }, { passive: false });
-    ui.touchSprintBtn.addEventListener("touchend", (e) => {
-      e.preventDefault();
-      touchState.sprint = false;
-    }, { passive: false });
+    });
+    const releaseSprint = () => { touchState.sprint = false; };
+    ui.touchSprintBtn.addEventListener("pointerup", releaseSprint);
+    ui.touchSprintBtn.addEventListener("pointercancel", releaseSprint);
+    ui.touchSprintBtn.addEventListener("pointerleave", releaseSprint);
   }
 
   // Character Selector Buttons
