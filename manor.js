@@ -50,6 +50,7 @@
       cluesRequired: 3,
       timeLimit: 180,
       ghostSpeed: { patrol: 64, investigate: 90, chase: 124 },
+      ghostCount: 2,
       shadeStartsActive: false,
       obstacleCount: 2,
       theme: {
@@ -69,6 +70,7 @@
       cluesRequired: 4,
       timeLimit: 165,
       ghostSpeed: { patrol: 74, investigate: 104, chase: 142 },
+      ghostCount: 3,
       shadeStartsActive: false,
       obstacleCount: 4,
       theme: {
@@ -88,6 +90,7 @@
       cluesRequired: 5,
       timeLimit: 150,
       ghostSpeed: { patrol: 84, investigate: 118, chase: 158 },
+      ghostCount: 4,
       shadeStartsActive: true,
       obstacleCount: 6,
       theme: {
@@ -107,6 +110,7 @@
       cluesRequired: 6,
       timeLimit: 135,
       ghostSpeed: { patrol: 94, investigate: 132, chase: 174 },
+      ghostCount: 5,
       shadeStartsActive: true,
       obstacleCount: 8,
       theme: {
@@ -381,8 +385,11 @@
         centerY: 23.1 * TILE,
       },
       wraithSpawns: [
-        { x: 18 * TILE, y: 4.5 * TILE, isShade: false },
-        { x: 5.5 * TILE, y: 3.5 * TILE, isShade: true },
+        { x: 18 * TILE, y: 4.5 * TILE, isShade: false, style: "wraith" },
+        { x: 5.5 * TILE, y: 3.5 * TILE, isShade: true, style: "shade" },
+        { x: 29.5 * TILE, y: 3.5 * TILE, isShade: true, style: "banshee" },
+        { x: 5.5 * TILE, y: 11.5 * TILE, isShade: true, style: "phantom" },
+        { x: 29.5 * TILE, y: 13.5 * TILE, isShade: true, style: "banshee" },
       ],
     };
   }

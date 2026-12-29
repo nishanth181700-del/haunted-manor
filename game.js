@@ -193,14 +193,57 @@
     return initializeCharacter(selectedCharacterKey);
   }
 
+  const GHOST_STYLES = {
+    wraith: {
+      cloak: "#16080f",
+      auraCalm: "rgba(182, 36, 56, 0.34)",
+      eyeCalm: "#ff5c6c",
+      trail: "rgba(38, 10, 20, ",
+      speedMult: 1.0,
+      hoverAmp: 4.0,
+      hoverFreq: 3.2,
+    },
+    shade: {
+      cloak: "#0b1424",
+      auraCalm: "rgba(86, 152, 232, 0.36)",
+      eyeCalm: "#8ce0ff",
+      trail: "rgba(22, 42, 74, ",
+      speedMult: 0.92,
+      hoverAmp: 5.0,
+      hoverFreq: 2.8,
+    },
+    banshee: {
+      cloak: "#1b0d2c",
+      auraCalm: "rgba(176, 92, 240, 0.40)",
+      eyeCalm: "#e39eff",
+      trail: "rgba(56, 22, 88, ",
+      speedMult: 1.08,
+      hoverAmp: 6.2,
+      hoverFreq: 4.1,
+    },
+    phantom: {
+      cloak: "#0b1f18",
+      auraCalm: "rgba(82, 210, 148, 0.36)",
+      eyeCalm: "#9effcf",
+      trail: "rgba(18, 56, 42, ",
+      speedMult: 0.96,
+      hoverAmp: 4.6,
+      hoverFreq: 3.6,
+    },
+  };
+
   function createEnemy(spawn, isShade) {
     const startWaypoint = Math.floor(Math.random() * manor.patrol.length);
     const spd = currentLevel.ghostSpeed;
+    const styleKey = spawn.style || (isShade ? "shade" : "wraith");
+    const style = GHOST_STYLES[styleKey] || GHOST_STYLES.wraith;
     return {
       x: spawn.x,
       y: spawn.y,
       radius: 13,
       angle: Math.PI / 2,
+      styleKey,
+      style,
       isShade: Boolean(isShade),
       active: isShade ? Boolean(currentLevel.shadeStartsActive) : true,
       state: "patrol", // patrol | investigate | chase | search
@@ -212,9 +255,9 @@
       searchTimer: 0,
       stateCooldown: 0,
       hoverPhase: Math.random() * Math.PI * 2,
-      speedPatrol: isShade ? spd.patrol - 6 : spd.patrol,
-      speedInvestigate: isShade ? spd.investigate - 8 : spd.investigate,
-      speedChase: isShade ? spd.chase - 12 : spd.chase,
+      speedPatrol: Math.round(spd.patrol * style.speedMult),
+      speedInvestigate: Math.round(spd.investigate * style.speedMult),
+      speedChase: Math.round(spd.chase * style.speedMult),
       trail: [],
       stuckTimer: 0,
       prevX: spawn.x,
@@ -230,7 +273,8 @@
 
     manor = window.ManorData.createManorData(currentLevelIndex);
     player = createPlayer();
-    enemies = manor.wraithSpawns.map((s) => createEnemy(s, s.isShade));
+    const spawnList = manor.wraithSpawns.slice(0, currentLevel.ghostCount || 2);
+    enemies = spawnList.map((s) => createEnemy(s, s.isShade));
     bloodRipples = [];
     initDustMotes();
 
@@ -1443,38 +1487,37 @@
       const e = enemies[i];
       if (!e.active) continue;
 
-      // Shadowy trail wisps
+      // Shadowy trail wisps tinted per ghost style
+      const st = e.style || GHOST_STYLES.wraith;
       for (let t = 0; t < e.trail.length; t++) {
         const pt = e.trail[t];
         const ratio = t / e.trail.length;
-        ctx.fillStyle = e.isShade
-          ? `rgba(28, 38, 64, ${pt.a * ratio * 0.55})`
-          : `rgba(26, 8, 14, ${pt.a * ratio * 0.6})`;
+        ctx.fillStyle = `${st.trail}${pt.a * ratio * 0.62})`;
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, 6 + ratio * 10, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      const hover = Math.sin(e.hoverPhase) * 4;
+      const hover = Math.sin(e.hoverPhase) * st.hoverAmp;
       ctx.save();
       ctx.translate(e.x, e.y + hover);
 
-      // Eerie aura
-      const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, 34);
+      // Eerie glowing aura
+      const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, 38);
       if (e.state === "chase") {
-        aura.addColorStop(0, "rgba(220, 32, 48, 0.45)");
-        aura.addColorStop(1, "rgba(220, 32, 48, 0)");
+        aura.addColorStop(0, "rgba(235, 36, 56, 0.52)");
+        aura.addColorStop(1, "rgba(235, 36, 56, 0)");
       } else {
-        aura.addColorStop(0, e.isShade ? "rgba(88, 130, 190, 0.3)" : "rgba(150, 26, 42, 0.25)");
+        aura.addColorStop(0, st.auraCalm);
         aura.addColorStop(1, "rgba(0, 0, 0, 0)");
       }
       ctx.fillStyle = aura;
       ctx.beginPath();
-      ctx.arc(0, 0, 34, 0, Math.PI * 2);
+      ctx.arc(0, 0, 38, 0, Math.PI * 2);
       ctx.fill();
 
       // Tattered cloak body
-      ctx.fillStyle = e.isShade ? "#0c121e" : "#12090c";
+      ctx.fillStyle = st.cloak;
       ctx.beginPath();
       ctx.moveTo(0, -18);
       ctx.bezierCurveTo(16, -12, 18, 6, 12, 17);
@@ -1488,7 +1531,7 @@
       // Glowing hollow eyes oriented slightly toward movement
       const eyeOffsetX = Math.cos(e.angle) * 3.5;
       const eyeOffsetY = Math.sin(e.angle) * 2.5 - 5;
-      ctx.fillStyle = e.state === "chase" ? "#ff3b4a" : e.isShade ? "#9be2ff" : "#e85461";
+      ctx.fillStyle = e.state === "chase" ? "#ff3b4a" : st.eyeCalm;
       ctx.beginPath();
       ctx.arc(eyeOffsetX - 3.6, eyeOffsetY, 2.1, 0, Math.PI * 2);
       ctx.arc(eyeOffsetX + 3.6, eyeOffsetY, 2.1, 0, Math.PI * 2);
