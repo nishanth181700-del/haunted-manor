@@ -12,7 +12,7 @@
   // 'G' = Locked Front Exit Gate
   // 'T' = Furniture obstacle (rendered distinctly by room metadata)
   const RAW_MAP = [
-    "####################################",
+    "#################GG#################",
     "#ssssssssss#cccccccccccc#..........#",
     "#s.s..s..s.#c..........c#..TT..TT..#",
     "#s........s#c..cccccc..c#..........#",
@@ -35,7 +35,7 @@
     "#..........#..c..cc..c..#..........#",
     "#..........#..c..cc..c..#..........#",
     "#..........#..c..cc..c..#..........#",
-    "#################GG#################",
+    "####################################",
   ];
 
   const COLS = RAW_MAP[0].length;
@@ -390,11 +390,11 @@
       playerSpawn: { x: 18 * TILE, y: 21.5 * TILE },
       exitZone: {
         x: 17 * TILE,
-        y: 23 * TILE,
+        y: 0,
         w: 2 * TILE,
         h: TILE,
         centerX: 18 * TILE,
-        centerY: 23.1 * TILE,
+        centerY: 0.9 * TILE,
       },
       wraithSpawns: [
         { x: 18 * TILE, y: 4.5 * TILE, isShade: false, style: "wraith" },

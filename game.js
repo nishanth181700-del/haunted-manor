@@ -698,8 +698,8 @@
     updateRoomDiscovery();
     updateContextualPrompt();
 
-    // Auto-escape when stepping through unlocked exit gate
-    if (keysCollected >= TOTAL_KEYS && player.y >= manor.height - 28 && Math.abs(player.x - manor.exitZone.centerX) < 38) {
+    // Auto-escape when reaching the unlocked top exit door
+    if (keysCollected >= TOTAL_KEYS && player.y <= manor.tileSize + 24 && Math.abs(player.x - manor.exitZone.centerX) < 42) {
       triggerVictory();
     }
   }
