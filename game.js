@@ -80,6 +80,9 @@
   let investigateTarget = null;
   let investigateProgress = 0;
   const INVESTIGATE_DURATION = 2.0;
+  let flashCooldown = 0;
+  const FLASH_COOLDOWN_MAX = 2.5;
+  let flashBurst = { active: false, x: 0, y: 0, r: 0, maxR: 155, life: 0 };
   let totalDamageTaken = 0;
   let shadeAwakened = false;
 
@@ -290,6 +293,8 @@
     keysCollected = 0;
     investigateTarget = null;
     investigateProgress = 0;
+    flashCooldown = 0;
+    flashBurst.active = false;
     maxBossHealth = 100 + currentLevelIndex * 25;
     bossHealth = maxBossHealth;
     damageTaken = 0;
@@ -461,6 +466,48 @@
   }
 
   // --- Player Actions ---
+  function triggerFlashAttack() {
+    if (gameState !== STATE.PLAYING || player.hiding) return;
+    if (flashCooldown > 0) {
+      showToast(`FLASH RECHARGING (${flashCooldown.toFixed(1)}s)`, "#d9a056", 1.1);
+      return;
+    }
+    if (player.battery < 8) {
+      audio.playFlashlightClick(false);
+      showToast("BATTERY TOO LOW FOR FLASH ATTACK", "#df3a4b", 1.6);
+      return;
+    }
+
+    player.battery = Math.max(0, player.battery - 8);
+    flashCooldown = FLASH_COOLDOWN_MAX;
+    flashBurst = { active: true, x: player.x, y: player.y, r: 16, maxR: 160, life: 0.45 };
+    shakeMag = Math.max(shakeMag, 4.5);
+    audio.playFlashlightClick(true);
+
+    let stunnedCount = 0;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e.active) continue;
+      const dx = e.x - player.x;
+      const dy = e.y - player.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= 165) {
+        e.stunTimer = 2.8;
+        stunnedCount++;
+        score += 50;
+        if (d > 0.1) {
+          e.x += (dx / d) * 26;
+          e.y += (dy / d) * 26;
+          resolveCircleWorldCollision(e);
+        }
+      }
+    }
+
+    if (stunnedCount > 0) {
+      showToast(`FLASH STUNNED ${stunnedCount} GHOST(S)! +${stunnedCount * 50}`, "#fff0a8", 1.8);
+    }
+  }
+
   function toggleFlashlight() {
     if (gameState !== STATE.PLAYING || player.hiding) return;
     if (!player.flashlightOn && player.battery <= 0.5) {
@@ -565,6 +612,12 @@
     if (gameState !== STATE.PLAYING) return;
 
     elapsedTime += dt;
+    if (flashCooldown > 0) flashCooldown = Math.max(0, flashCooldown - dt);
+    if (flashBurst.active) {
+      flashBurst.life -= dt;
+      flashBurst.r += dt * 360;
+      if (flashBurst.life <= 0) flashBurst.active = false;
+    }
     timeRemaining = Math.max(0, timeRemaining - dt);
     if (timeRemaining <= 0) {
       triggerGameOver("TIME EXPIRED");
@@ -1030,6 +1083,29 @@
     renderCandelabras();
     renderPlayer();
     renderEnemies();
+    if (flashBurst.active) {
+      ctx.save();
+      const a = Math.max(0, flashBurst.life / 0.45);
+      const grad = ctx.createRadialGradient(
+        flashBurst.x, flashBurst.y, 4,
+        flashBurst.x, flashBurst.y, flashBurst.r
+      );
+      grad.addColorStop(0, `rgba(255, 248, 200, ${0.58 * a})`);
+      grad.addColorStop(0.55, `rgba(255, 224, 130, ${0.28 * a})`);
+      grad.addColorStop(1, "rgba(255, 224, 130, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(flashBurst.x, flashBurst.y, flashBurst.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(255, 244, 180, ${0.9 * a})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(flashBurst.x, flashBurst.y, flashBurst.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     renderBloodRipples();
     renderMovingObstacles();
     renderManorWalls();
@@ -2049,7 +2125,7 @@
       const muted = audio.toggleMute();
       ui.audioIcon.textContent = muted ? "SFX OFF" : "SFX ON";
     } else if (evt.code === "KeyF") {
-      toggleFlashlight();
+      triggerFlashAttack();
     } else if (evt.code === "KeyE") {
       tryInteract();
     } else if (evt.code === "Escape" || evt.code === "KeyP") {
