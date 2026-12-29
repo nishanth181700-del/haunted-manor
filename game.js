@@ -1231,22 +1231,44 @@
   }
 
   function renderPickups() {
-    // Brass Keys
+    // Glowing Mystery Clues / Brass Keys
     for (let i = 0; i < manor.keys.length; i++) {
       const k = manor.keys[i];
       if (k.collected) continue;
       const bob = Math.sin(worldTime * 3.8 + k.pulse) * 3;
+      const ringPhase = (worldTime * 1.15 + i * 0.35) % 1;
+      const ringRadius = 10 + ringPhase * 22;
+
       ctx.save();
       ctx.translate(k.x, k.y + bob);
 
+      // Expanding pulsing beacon ring
+      ctx.strokeStyle = `rgba(248, 210, 108, ${(1 - ringPhase) * 0.65})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
+      ctx.stroke();
+
       // Soft golden halo
-      const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, 18);
-      halo.addColorStop(0, "rgba(245, 204, 98, 0.55)");
+      const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, 24);
+      halo.addColorStop(0, "rgba(255, 224, 128, 0.78)");
+      halo.addColorStop(0.5, "rgba(245, 198, 86, 0.28)");
       halo.addColorStop(1, "rgba(245, 204, 98, 0)");
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.arc(0, 0, 24, 0, Math.PI * 2);
       ctx.fill();
+
+      // Orbiting sparkles
+      for (let s = 0; s < 3; s++) {
+        const ang = worldTime * 2.4 + k.pulse + (s * Math.PI * 2) / 3;
+        const sx = Math.cos(ang) * 14;
+        const sy = Math.sin(ang) * 10;
+        ctx.fillStyle = "#fff5cc";
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // Key silhouette
       ctx.rotate(-0.45);
@@ -1264,6 +1286,14 @@
       ctx.moveTo(9.5, 0);
       ctx.lineTo(9.5, 3.8);
       ctx.stroke();
+      ctx.restore();
+
+      // Subtle floating '?' mystery glint above clue
+      ctx.save();
+      ctx.font = '700 10px Georgia, serif';
+      ctx.textAlign = "center";
+      ctx.fillStyle = `rgba(255, 236, 170, ${0.6 + 0.4 * Math.sin(worldTime * 5 + i)})`;
+      ctx.fillText("?", k.x, k.y + bob - 18);
       ctx.restore();
     }
 
@@ -1469,12 +1499,13 @@
       if (k.collected) continue;
       const sx = k.x - camera.x;
       const sy = k.y - camera.y;
-      const g = lightCtx.createRadialGradient(sx, sy, 2, sx, sy, 48);
-      g.addColorStop(0, "rgba(0,0,0,0.72)");
+      const g = lightCtx.createRadialGradient(sx, sy, 4, sx, sy, 74);
+      g.addColorStop(0, "rgba(0,0,0,0.9)");
+      g.addColorStop(0.55, "rgba(0,0,0,0.42)");
       g.addColorStop(1, "rgba(0,0,0,0)");
       lightCtx.fillStyle = g;
       lightCtx.beginPath();
-      lightCtx.arc(sx, sy, 48, 0, Math.PI * 2);
+      lightCtx.arc(sx, sy, 74, 0, Math.PI * 2);
       lightCtx.fill();
     }
 
