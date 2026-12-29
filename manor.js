@@ -55,7 +55,7 @@
       obstacleCount: 2,
       theme: {
         accent: "#b978f0",
-        fogColor: "rgba(12, 5, 22, 0.90)",
+        fogColor: "rgba(22, 10, 38, 0.66)",
         carpetA: "#3f1720",
         carpetB: "#36131c",
         obstacleFill: "#3a241b",
@@ -75,7 +75,7 @@
       obstacleCount: 4,
       theme: {
         accent: "#6cb8e6",
-        fogColor: "rgba(6, 14, 26, 0.91)",
+        fogColor: "rgba(12, 24, 44, 0.68)",
         carpetA: "#1c2c42",
         carpetB: "#162438",
         obstacleFill: "#2a2018",
@@ -95,7 +95,7 @@
       obstacleCount: 6,
       theme: {
         accent: "#5cc494",
-        fogColor: "rgba(5, 18, 13, 0.92)",
+        fogColor: "rgba(10, 32, 24, 0.70)",
         carpetA: "#163528",
         carpetB: "#122b20",
         obstacleFill: "#1c2e22",
@@ -115,7 +115,7 @@
       obstacleCount: 8,
       theme: {
         accent: "#e34662",
-        fogColor: "rgba(22, 4, 10, 0.94)",
+        fogColor: "rgba(38, 10, 20, 0.74)",
         carpetA: "#4a121c",
         carpetB: "#3d0e17",
         obstacleFill: "#2e1217",

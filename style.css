@@ -1,6 +1,6 @@
 :root {
-  --bg-abyss: #07040d;
-  --bg-plum: #160a24;
+  --bg-abyss: #160c26;
+  --bg-plum: #26143d;
   --bg-panel: rgba(14, 8, 24, 0.86);
   --purple-deep: #241038;
   --purple-mid: #4e2270;
@@ -46,10 +46,10 @@ body {
   pointer-events: none;
   z-index: 0;
   background:
-    radial-gradient(ellipse 68% 46% at 50% 10%, rgba(122, 54, 184, 0.34) 0%, transparent 65%),
-    radial-gradient(circle at 18% 72%, rgba(86, 26, 128, 0.32) 0%, transparent 52%),
-    radial-gradient(circle at 84% 78%, rgba(134, 30, 82, 0.25) 0%, transparent 50%),
-    radial-gradient(circle at 50% 48%, rgba(42, 16, 68, 0.58) 0%, rgba(13, 6, 22, 0.94) 62%, #05020a 100%);
+    radial-gradient(ellipse 72% 52% at 50% 10%, rgba(162, 86, 232, 0.46) 0%, transparent 65%),
+    radial-gradient(circle at 18% 72%, rgba(122, 48, 178, 0.42) 0%, transparent 55%),
+    radial-gradient(circle at 84% 78%, rgba(168, 52, 112, 0.34) 0%, transparent 52%),
+    radial-gradient(circle at 50% 48%, rgba(68, 28, 108, 0.68) 0%, rgba(28, 14, 48, 0.90) 64%, #120820 100%);
   animation: mistDrift 14s ease-in-out infinite alternate;
 }
 
