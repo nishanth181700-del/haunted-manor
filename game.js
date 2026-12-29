@@ -21,6 +21,9 @@
     pauseOverlay: document.getElementById("pauseOverlay"),
     gameOverOverlay: document.getElementById("gameOverOverlay"),
     victoryOverlay: document.getElementById("victoryOverlay"),
+    levelCompleteOverlay: document.getElementById("levelCompleteOverlay"),
+    nextLevelBtn: document.getElementById("nextLevelBtn"),
+    levelCompleteStats: document.getElementById("levelCompleteStats"),
     startBtn: document.getElementById("startBtn"),
     resumeBtn: document.getElementById("resumeBtn"),
     restartFromPauseBtn: document.getElementById("restartFromPauseBtn"),
@@ -63,6 +66,7 @@
     PLAYING: "playing",
     PAUSED: "paused",
     GAMEOVER: "gameover",
+    LEVEL_COMPLETE: "levelcomplete",
     VICTORY: "victory",
   };
 
@@ -378,6 +382,7 @@
     ui.titleOverlay.hidden = next !== STATE.TITLE;
     ui.pauseOverlay.hidden = next !== STATE.PAUSED;
     ui.gameOverOverlay.hidden = next !== STATE.GAMEOVER;
+    if (ui.levelCompleteOverlay) ui.levelCompleteOverlay.hidden = next !== STATE.LEVEL_COMPLETE;
     ui.victoryOverlay.hidden = next !== STATE.VICTORY;
     ui.pauseBtn.hidden = !(next === STATE.PLAYING || next === STATE.PAUSED);
 
@@ -385,6 +390,7 @@
       [STATE.TITLE]: "READY — TITLE SCREEN",
       [STATE.PLAYING]: "SURVIVING...",
       [STATE.PAUSED]: "PAUSED",
+      [STATE.LEVEL_COMPLETE]: "LEVEL COMPLETE",
       [STATE.GAMEOVER]: "LOST IN DARKNESS",
       [STATE.VICTORY]: "ESCAPED ALIVE",
     };
@@ -627,16 +633,18 @@
   }
 
   function triggerVictory() {
-    if (currentLevelIndex < LEVELS.length - 1) {
-      audio.playVictory();
-      totalDamageTaken += damageTaken;
-      resetGame(STATE.PLAYING, currentLevelIndex + 1);
-      return;
-    }
+    score += 500;
     totalDamageTaken += damageTaken;
     audio.playVictory();
+    if (currentLevelIndex < LEVELS.length - 1) {
+      setState(STATE.LEVEL_COMPLETE);
+      if (ui.levelCompleteStats) {
+        ui.levelCompleteStats.textContent = `COMPLETED: ${currentLevel.name}   •   CURRENT SCORE: ${score}`;
+      }
+      return;
+    }
     setState(STATE.VICTORY);
-    ui.victoryStats.textContent = `ALL 4 LEVELS CLEARED   •   TIME: ${formatTime(elapsedTime)}   •   TOTAL DAMAGE: ${Math.round(totalDamageTaken)}`;
+    ui.victoryStats.textContent = `ALL 4 LEVELS CLEARED   •   FINAL SCORE: ${score}   •   TIME: ${formatTime(elapsedTime)}`;
   }
 
   // --- Update Loop ---
@@ -2215,8 +2223,14 @@
   });
   ui.playAgainBtn.addEventListener("click", () => {
     audio.init();
-    resetGame(STATE.PLAYING);
+    resetGame(STATE.PLAYING, 0);
   });
+  if (ui.nextLevelBtn) {
+    ui.nextLevelBtn.addEventListener("click", () => {
+      audio.init();
+      resetGame(STATE.PLAYING, currentLevelIndex + 1);
+    });
+  }
   ui.pauseBtn.addEventListener("click", () => {
     if (gameState === STATE.PLAYING) setState(STATE.PAUSED);
     else if (gameState === STATE.PAUSED) setState(STATE.PLAYING);
