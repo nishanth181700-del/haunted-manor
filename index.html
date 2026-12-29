@@ -45,24 +45,67 @@
       <!-- Title Overlay -->
       <div id="titleOverlay" class="overlay-screen overlay-title">
         <div class="overlay-card title-card">
+          <div class="mansion-emblem" aria-hidden="true">
+            <svg viewBox="0 0 180 112" width="128" height="80" xmlns="http://www.w3.org/2000/svg">
+              <!-- Moon & soft glow -->
+              <circle cx="136" cy="24" r="16" fill="rgba(224, 183, 116, 0.16)" />
+              <path d="M138 11a13 13 0 1 0 9 22 10.5 10.5 0 1 1-9-22z" fill="#e8c882" />
+              <!-- Bats -->
+              <path d="M40 24c4-4 8-2 10 1 2-3 6-5 10-1-4 1-7 2-10 5-3-3-6-4-10-5z" fill="#d3a6ff" opacity="0.85" />
+              <path d="M108 16c3-3 6-1.5 7.5.8 1.5-2.3 4.5-3.8 7.5-.8-3 .8-5.2 1.6-7.5 4-2.3-2.4-4.5-3.2-7.5-4z" fill="#c28cf5" opacity="0.7" />
+              <!-- Haunted Mansion Silhouette -->
+              <path d="M22 102V64l12-10V36l8-16 8 16v18h14V42l12-14V18l14-14 14 14v10l12 14v12h14V38l8-14 8 14v16l12 10v38H22z"
+                fill="#140822" stroke="#b978f0" stroke-width="1.8" stroke-linejoin="round" />
+              <!-- Roof ridge highlights -->
+              <path d="M90 4l-14 14h28L90 4z" fill="#2a1044" />
+              <!-- Glowing Mansion Windows -->
+              <rect x="44" y="64" width="8" height="12" rx="4" fill="#f0c36d" />
+              <rect x="70" y="54" width="9" height="14" rx="4.5" fill="#f0c36d" />
+              <rect x="101" y="54" width="9" height="14" rx="4.5" fill="#f0c36d" />
+              <rect x="128" y="64" width="8" height="12" rx="4" fill="#f0c36d" />
+              <rect x="86" y="28" width="8" height="12" rx="4" fill="#d678ff" />
+              <!-- Arched Front Door -->
+              <path d="M81 102V84a9 9 0 0 1 18 0v18z" fill="#3a1230" stroke="#e0b774" stroke-width="1.2" />
+              <!-- Ground / Iron fence hint -->
+              <line x1="10" y1="102" x2="170" y2="102" stroke="#8f56c9" stroke-width="2" />
+            </svg>
+          </div>
+
           <p class="eyebrow">A SURVIVAL HORROR EXPERIENCE</p>
           <h1 class="game-logo">
             HAUNTED MANOR
             <span>THE FINAL NIGHTMARE</span>
           </h1>
           <p class="tagline">
-            Find the <strong>4 Manor Keys</strong>, avoid what stalks the halls, and unlock the front gate before dawn never comes.
+            Trapped inside a cursed Victorian estate shrouded in darkness, your only hope is to uncover <strong>4 Brass Manor Keys</strong>, hide from the relentless Wraith, and unlock the iron front gate before your light fades forever.
           </p>
+
           <div class="btn-row">
-            <button id="startBtn" class="primary-btn" type="button">ENTER THE MANOR</button>
+            <button id="startBtn" class="primary-btn enter-btn" type="button">ENTER THE MANOR</button>
           </div>
-          <div class="controls-grid" aria-label="Game Controls">
-            <div><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</div>
-            <div><kbd>Shift</kbd> Sprint</div>
-            <div><kbd>Mouse</kbd> Aim Light</div>
-            <div><kbd>F</kbd> / <kbd>R-Click</kbd> Flashlight</div>
-            <div><kbd>E</kbd> Hide / Interact</div>
-            <div><kbd>P</kbd> / <kbd>Esc</kbd> Pause</div>
+
+          <div class="info-panels">
+            <div class="info-box">
+              <h3 class="info-heading">OBJECTIVES</h3>
+              <ul class="objectives-list">
+                <li><strong>Find 4 Keys</strong> hidden across the manor wings</li>
+                <li><strong>Conserve Battery</strong> &amp; collect spare supplies</li>
+                <li><strong>Hide in Wardrobes</strong> to evade the Wraith</li>
+                <li><strong>Unlock the Front Gate</strong> in the Grand Foyer</li>
+              </ul>
+            </div>
+            <div class="info-box">
+              <h3 class="info-heading">KEYBOARD CONTROLS</h3>
+              <div class="controls-grid" aria-label="Game Controls">
+                <div><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</div>
+                <div><kbd>Shift</kbd> Sprint</div>
+                <div><kbd>Mouse</kbd> Aim Light</div>
+                <div><kbd>F</kbd> / <kbd>R-Click</kbd> Light</div>
+                <div><kbd>E</kbd> Hide / Use</div>
+                <div><kbd>P</kbd> / <kbd>Esc</kbd> Pause</div>
+                <div><kbd>M</kbd> Mute Audio</div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
