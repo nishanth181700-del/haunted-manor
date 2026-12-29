@@ -77,6 +77,9 @@
   let maxBossHealth = 100;
   let bossHealth = 100;
   let damageTaken = 0;
+  let investigateTarget = null;
+  let investigateProgress = 0;
+  const INVESTIGATE_DURATION = 2.0;
   let totalDamageTaken = 0;
   let shadeAwakened = false;
 
@@ -238,6 +241,8 @@
     }
     timeRemaining = currentLevel.timeLimit;
     keysCollected = 0;
+    investigateTarget = null;
+    investigateProgress = 0;
     maxBossHealth = 100 + currentLevelIndex * 25;
     bossHealth = maxBossHealth;
     damageTaken = 0;
@@ -525,7 +530,7 @@
 
     updateBloodRipples(dt);
     updatePlayer(dt);
-    updatePickups();
+    updatePickups(dt);
     const closestThreat = updateEnemies(dt);
     audio.updateTension(dt, closestThreat);
 
@@ -675,22 +680,48 @@
     revealFogAround(player.x, player.y, player.flashlightOn ? 5 : 3);
   }
 
-  function updatePickups() {
+  function findNearbyClue() {
+    let best = null;
+    let bestDist = 48;
     for (let i = 0; i < manor.keys.length; i++) {
       const k = manor.keys[i];
-      if (!k.collected && Math.hypot(player.x - k.x, player.y - k.y) < 28) {
-        k.collected = true;
+      if (k.collected) continue;
+      const d = Math.hypot(player.x - k.x, player.y - k.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = k;
+      }
+    }
+    return best;
+  }
+
+  function updatePickups(dt) {
+    // 2-second Hold-to-Investigate system for mystery clues (E / Enter / Space)
+    const holdingInvestigate =
+      keysDown.has("KeyE") || keysDown.has("Enter") || keysDown.has("Space");
+    const nearbyClue = !player.hiding ? findNearbyClue() : null;
+
+    if (nearbyClue && holdingInvestigate) {
+      if (investigateTarget !== nearbyClue) {
+        investigateTarget = nearbyClue;
+        investigateProgress = 0;
+      }
+      investigateProgress += dt;
+      if (investigateProgress >= INVESTIGATE_DURATION) {
+        nearbyClue.collected = true;
+        investigateTarget = null;
+        investigateProgress = 0;
         keysCollected++;
-        score += 250;
+        score += 300;
         bossHealth = Math.max(0, Math.round(maxBossHealth * (1 - keysCollected / TOTAL_KEYS)));
         audio.playPickup("key");
         if (keysCollected >= TOTAL_KEYS) {
-          showToast("ALL 4 KEYS FOUND! ESCAPE THROUGH THE FRONT GATE!", "#6da384", 4.5);
+          showToast("ALL CLUES FOUND (+300)! ESCAPE THROUGH THE FRONT GATE!", "#6da384", 4.5);
         } else {
-          showToast(`BRASS KEY FOUND (${keysCollected} / ${TOTAL_KEYS})`, "#e8c26b", 2.8);
+          showToast(`CLUE DISCOVERED +300 PTS (${keysCollected} / ${TOTAL_KEYS})`, "#e8c26b", 2.8);
         }
 
-        // Escalate horror when 2nd key is taken
+        // Escalate horror when 2nd clue is discovered
         if (keysCollected === 2 && !shadeAwakened && enemies[1]) {
           shadeAwakened = true;
           enemies[1].active = true;
@@ -699,6 +730,9 @@
           showToast("A SECOND PRESENCE AWAKENS IN THE MANOR...", "#df3a4b", 3.6);
         }
       }
+    } else {
+      investigateTarget = null;
+      investigateProgress = 0;
     }
 
     for (let i = 0; i < manor.batteries.length; i++) {
@@ -894,6 +928,16 @@
     promptText = "";
     if (player.hiding) {
       promptText = "[E] STEP OUT OF COVER";
+      return;
+    }
+    const clue = findNearbyClue();
+    if (clue) {
+      if (investigateTarget === clue && investigateProgress > 0) {
+        const pct = Math.min(100, Math.round((investigateProgress / INVESTIGATE_DURATION) * 100));
+        promptText = `INVESTIGATING CLUE... ${pct}%`;
+      } else {
+        promptText = "HOLD [E] / [ENTER] / [SPACE] TO INVESTIGATE (2s)";
+      }
       return;
     }
     const gate = manor.exitZone;
@@ -1288,13 +1332,28 @@
       ctx.stroke();
       ctx.restore();
 
-      // Subtle floating '?' mystery glint above clue
-      ctx.save();
-      ctx.font = '700 10px Georgia, serif';
-      ctx.textAlign = "center";
-      ctx.fillStyle = `rgba(255, 236, 170, ${0.6 + 0.4 * Math.sin(worldTime * 5 + i)})`;
-      ctx.fillText("?", k.x, k.y + bob - 18);
-      ctx.restore();
+      // Subtle floating '?' mystery glint or investigation progress bar above clue
+      if (investigateTarget === k && investigateProgress > 0) {
+        const pct = Math.max(0, Math.min(1, investigateProgress / INVESTIGATE_DURATION));
+        const bw = 46;
+        const bh = 6;
+        ctx.save();
+        ctx.fillStyle = "rgba(10, 6, 18, 0.88)";
+        ctx.strokeStyle = "#f2c863";
+        ctx.lineWidth = 1;
+        ctx.fillRect(k.x - bw / 2, k.y + bob - 28, bw, bh);
+        ctx.fillStyle = "#f2c863";
+        ctx.fillRect(k.x - bw / 2 + 1, k.y + bob - 27, (bw - 2) * pct, bh - 2);
+        ctx.strokeRect(k.x - bw / 2, k.y + bob - 28, bw, bh);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.font = '700 10px Georgia, serif';
+        ctx.textAlign = "center";
+        ctx.fillStyle = `rgba(255, 236, 170, ${0.6 + 0.4 * Math.sin(worldTime * 5 + i)})`;
+        ctx.fillText("?", k.x, k.y + bob - 18);
+        ctx.restore();
+      }
     }
 
     // Batteries
