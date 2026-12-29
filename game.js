@@ -73,6 +73,9 @@
   let timeRemaining = currentLevel.timeLimit;
   let worldTime = 0;
   let keysCollected = 0;
+  let score = 0;
+  let maxBossHealth = 100;
+  let bossHealth = 100;
   let damageTaken = 0;
   let totalDamageTaken = 0;
   let shadeAwakened = false;
@@ -231,9 +234,12 @@
     if (levelIdx === 0) {
       elapsedTime = 0;
       totalDamageTaken = 0;
+      score = 0;
     }
     timeRemaining = currentLevel.timeLimit;
     keysCollected = 0;
+    maxBossHealth = 100 + currentLevelIndex * 25;
+    bossHealth = maxBossHealth;
     damageTaken = 0;
     shadeAwakened = Boolean(currentLevel.shadeStartsActive);
     shakeMag = 0;
@@ -675,6 +681,8 @@
       if (!k.collected && Math.hypot(player.x - k.x, player.y - k.y) < 28) {
         k.collected = true;
         keysCollected++;
+        score += 250;
+        bossHealth = Math.max(0, Math.round(maxBossHealth * (1 - keysCollected / TOTAL_KEYS)));
         audio.playPickup("key");
         if (keysCollected >= TOTAL_KEYS) {
           showToast("ALL 4 KEYS FOUND! ESCAPE THROUGH THE FRONT GATE!", "#6da384", 4.5);
@@ -1598,36 +1606,36 @@
     ctx.save();
 
     // Top-left status panel
-    ctx.fillStyle = "rgba(8, 7, 12, 0.74)";
-    ctx.strokeStyle = "rgba(145, 52, 62, 0.42)";
-    ctx.lineWidth = 1;
-    ctx.fillRect(16, 14, 206, 92);
-    ctx.strokeRect(16.5, 14.5, 205, 91);
+    ctx.fillStyle = "rgba(10, 6, 18, 0.80)";
+    ctx.strokeStyle = currentLevel.theme.hudBorder || "rgba(168, 102, 232, 0.48)";
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(16, 14, 214, 114);
+    ctx.strokeRect(16.5, 14.5, 213, 113);
 
     const drawBar = (y, label, val, max, color, lowColor) => {
       const pct = Math.max(0, Math.min(1, val / max));
       ctx.font = "600 10px Consolas, monospace";
-      ctx.fillStyle = "#cfc5ba";
+      ctx.fillStyle = "#e6daf2";
       ctx.textAlign = "left";
       ctx.fillText(label, 26, y + 8);
       ctx.textAlign = "right";
-      ctx.fillText(`${Math.round(val)}%`, 212, y + 8);
-      ctx.fillStyle = "rgba(255,255,255,0.09)";
-      ctx.fillRect(26, y + 12, 186, 6);
+      ctx.fillText(`${Math.round(val)}%`, 220, y + 8);
+      ctx.fillStyle = "rgba(255,255,255,0.10)";
+      ctx.fillRect(26, y + 12, 194, 6);
       ctx.fillStyle = pct < 0.28 && lowColor ? lowColor : color;
-      ctx.fillRect(26, y + 12, 186 * pct, 6);
+      ctx.fillRect(26, y + 12, 194 * pct, 6);
     };
 
     drawBar(22, "HEALTH", player.health, player.maxHealth, "#c63747", "#ff263d");
     drawBar(44, "STAMINA", player.stamina, player.maxStamina, "#6fa887", "#d9a056");
     drawBar(66, player.flashlightOn ? "LIGHT ON" : "LIGHT OFF", player.battery, player.maxBattery, "#e8c26b", "#df3a4b");
 
-    // Key slots below bars
+    // Clues / Keys row
     ctx.font = "600 10px Consolas, monospace";
     ctx.textAlign = "left";
     ctx.fillStyle = keysCollected >= TOTAL_KEYS ? "#7ed49e" : "#e8c26b";
     ctx.fillText(
-      keysCollected >= TOTAL_KEYS ? "GATE UNLOCKED!" : `KEYS: ${keysCollected} / ${TOTAL_KEYS}`,
+      keysCollected >= TOTAL_KEYS ? "GATE UNLOCKED!" : `CLUES: ${keysCollected} / ${TOTAL_KEYS}`,
       26,
       97
     );
@@ -1635,10 +1643,38 @@
       ctx.fillStyle = i < keysCollected ? "#f2c863" : "rgba(255,255,255,0.12)";
       ctx.strokeStyle = i < keysCollected ? "#fff1be" : "rgba(242,200,99,0.4)";
       ctx.beginPath();
-      ctx.arc(166 + i * 14, 93, 4.2, 0, Math.PI * 2);
+      ctx.arc(146 + i * 13, 93, 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
+
+    // Score & Level row
+    ctx.font = "600 10px Consolas, monospace";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#f0e8f7";
+    ctx.fillText(`SCORE: ${score}`, 26, 117);
+    ctx.textAlign = "right";
+    ctx.fillStyle = currentLevel.theme.accent;
+    ctx.fillText(`LVL ${currentLevel.number}/${LEVELS.length}`, 220, 117);
+
+    // Top-center Boss Health Bar
+    const bw = 240;
+    const bx = VIEW_W / 2 - bw / 2;
+    ctx.fillStyle = "rgba(10, 6, 18, 0.78)";
+    ctx.strokeStyle = "rgba(220, 56, 86, 0.5)";
+    ctx.fillRect(bx, 14, bw, 32);
+    ctx.strokeRect(bx + 0.5, 14.5, bw - 1, 31);
+    ctx.font = "600 10px Georgia, serif";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#f6d4dc";
+    ctx.fillText("THE WRAITH (BOSS)", bx + 8, 26);
+    ctx.textAlign = "right";
+    ctx.font = "600 10px Consolas, monospace";
+    ctx.fillText(`${bossHealth}/${maxBossHealth}`, bx + bw - 8, 26);
+    ctx.fillStyle = "rgba(255,255,255,0.10)";
+    ctx.fillRect(bx + 8, 32, bw - 16, 7);
+    ctx.fillStyle = bossHealth <= maxBossHealth * 0.3 ? "#ff3b5c" : "#b82848";
+    ctx.fillRect(bx + 8, 32, (bw - 16) * Math.max(0, bossHealth / maxBossHealth), 7);
 
     // Top-right fog-of-war Minimap
     renderMinimap();
