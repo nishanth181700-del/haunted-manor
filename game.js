@@ -916,6 +916,7 @@
     ctx.translate(-Math.floor(camera.x) + sx, -Math.floor(camera.y) + sy);
 
     renderManorFloors();
+    renderRoomOverlaysAndWindows();
     renderDecals();
     renderWardrobes();
     renderPickups();
@@ -985,6 +986,92 @@
           ctx.stroke();
         }
       }
+    }
+  }
+
+  function renderRoomOverlaysAndWindows() {
+    const T = manor.tileSize;
+    const accent = currentLevel.theme.accent;
+
+    // Subtle dark gradient wash, glowing outline & etched Georgia room label per room
+    for (let i = 0; i < manor.rooms.length; i++) {
+      const rm = manor.rooms[i];
+      const rx = rm.x1 * T;
+      const ry = rm.y1 * T;
+      const rw = (rm.x2 - rm.x1 + 1) * T;
+      const rh = (rm.y2 - rm.y1 + 1) * T;
+
+      // Skip off-screen rooms
+      if (rx + rw < camera.x - 40 || rx > camera.x + VIEW_W + 40 || ry + rh < camera.y - 40 || ry > camera.y + VIEW_H + 40) {
+        continue;
+      }
+
+      // Soft dark vignette gradient inside each room
+      const grad = ctx.createRadialGradient(
+        rx + rw / 2, ry + rh / 2, Math.min(rw, rh) * 0.12,
+        rx + rw / 2, ry + rh / 2, Math.max(rw, rh) * 0.72
+      );
+      grad.addColorStop(0, "rgba(0, 0, 0, 0)");
+      grad.addColorStop(1, "rgba(4, 2, 10, 0.42)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(rx, ry, rw, rh);
+
+      // Glowing room outline border
+      ctx.save();
+      ctx.strokeStyle = accent;
+      ctx.globalAlpha = 0.24;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(rx + 2, ry + 2, rw - 4, rh - 4);
+      ctx.restore();
+
+      // Subtle room label etched in Georgia serif
+      ctx.save();
+      ctx.font = '600 13px Georgia, "Times New Roman", serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = 0.28;
+      ctx.fillText(rm.name, rx + rw / 2, ry + rh / 2);
+      ctx.restore();
+    }
+
+    // Moonlit gothic windows along the north exterior wall (row 0)
+    const winCols = [4, 7, 15, 20, 28, 31];
+    for (let i = 0; i < winCols.length; i++) {
+      const wx = winCols[i] * T + T * 0.5;
+      const wy = T;
+      if (wx < camera.x - 80 || wx > camera.x + VIEW_W + 80) continue;
+
+      // Soft moonlight shaft onto the floor
+      const beam = ctx.createLinearGradient(wx, wy, wx, wy + T * 2.6);
+      beam.addColorStop(0, "rgba(210, 224, 255, 0.22)");
+      beam.addColorStop(0.6, "rgba(180, 198, 245, 0.06)");
+      beam.addColorStop(1, "rgba(180, 198, 245, 0)");
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(wx - 12, wy);
+      ctx.lineTo(wx + 12, wy);
+      ctx.lineTo(wx + 24, wy + T * 2.6);
+      ctx.lineTo(wx - 24, wy + T * 2.6);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing arched window pane on wall edge
+      ctx.fillStyle = "rgba(210, 228, 255, 0.65)";
+      ctx.beginPath();
+      ctx.arc(wx, wy - 14, 7, Math.PI, 0);
+      ctx.lineTo(wx + 7, wy - 3);
+      ctx.lineTo(wx - 7, wy - 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#181320";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(wx, wy - 21);
+      ctx.lineTo(wx, wy - 3);
+      ctx.moveTo(wx - 7, wy - 10);
+      ctx.lineTo(wx + 7, wy - 10);
+      ctx.stroke();
     }
   }
 
