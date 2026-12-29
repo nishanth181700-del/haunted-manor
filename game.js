@@ -113,6 +113,54 @@
   let enemies = [];
   let dustMotes = [];
   let bloodRipples = [];
+  let particles = [];
+
+  function spawnParticles(x, y, count, colors, speedMin = 40, speedMax = 150, sizeMin = 2, sizeMax = 4.5, lifeMax = 0.7) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = speedMin + Math.random() * (speedMax - speedMin);
+      const life = lifeMax * (0.55 + Math.random() * 0.45);
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: sizeMin + Math.random() * (sizeMax - sizeMin),
+        color: Array.isArray(colors) ? colors[i % colors.length] : colors,
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
+  function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+    }
+  }
+
+  function renderParticles() {
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      const a = Math.max(0, p.life / p.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * (0.5 + 0.5 * a), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
 
   function initDustMotes() {
     dustMotes = [];
@@ -282,6 +330,7 @@
     const spawnList = manor.wraithSpawns.slice(0, currentLevel.ghostCount || 2);
     enemies = spawnList.map((s) => createEnemy(s, s.isShade));
     bloodRipples = [];
+    particles = [];
     initDustMotes();
 
     if (levelIdx === 0) {
@@ -495,6 +544,7 @@
         e.stunTimer = 2.8;
         stunnedCount++;
         score += 50;
+        spawnParticles(e.x, e.y, 14, ["#fff5b8", "#9be8ff", "#d4a8ff"], 55, 165, 2, 4.5, 0.65);
         if (d > 0.1) {
           e.x += (dx / d) * 26;
           e.y += (dy / d) * 26;
@@ -629,6 +679,7 @@
     if (toast.timer > 0) toast.timer -= dt;
 
     updateBloodRipples(dt);
+    updateParticles(dt);
     updatePlayer(dt);
     updateMovingObstacles(dt);
     updatePickups(dt);
@@ -815,6 +866,7 @@
         keysCollected++;
         score += 300;
         bossHealth = Math.max(0, Math.round(maxBossHealth * (1 - keysCollected / TOTAL_KEYS)));
+        spawnParticles(nearbyClue.x, nearbyClue.y, 22, ["#ffe680", "#fff7cc", "#f2a93b"], 50, 175, 2.2, 5, 0.85);
         audio.playPickup("key");
         if (keysCollected >= TOTAL_KEYS) {
           showToast("ALL CLUES FOUND (+300)! ESCAPE THROUGH THE FRONT GATE!", "#6da384", 4.5);
@@ -1003,6 +1055,7 @@
         damageFlash = 0.92;
         shakeMag = 11;
         bloodRipples.push({ x: player.x, y: player.y, r: 8, life: 0.75 });
+        spawnParticles(player.x, player.y, 18, ["#ff3b5c", "#ff8095", "#c846ff"], 60, 185, 2, 4.8, 0.75);
 
         if (player.hearts <= 0) {
           triggerGameOver("ALL 3 HEARTS LOST");
@@ -1107,6 +1160,7 @@
     }
 
     renderBloodRipples();
+    renderParticles();
     renderMovingObstacles();
     renderManorWalls();
     renderDustMotes();
