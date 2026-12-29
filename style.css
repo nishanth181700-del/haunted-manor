@@ -1,16 +1,21 @@
 :root {
-  --bg-void: #050507;
-  --bg-panel: #0b0b10;
-  --border-dim: #262027;
-  --border-blood: #6a1f28;
-  --text-main: #e6dfd5;
-  --text-muted: #938a84;
-  --accent-crimson: #b32635;
-  --accent-crimson-bright: #df3a4b;
-  --accent-amber: #d9a056;
-  --accent-emerald: #6da384;
-  --font-display: "Palatino Linotype", "Book Antiqua", Georgia, "Times New Roman", serif;
-  --font-ui: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --bg-abyss: #07040d;
+  --bg-plum: #160a24;
+  --bg-panel: rgba(14, 8, 24, 0.86);
+  --purple-deep: #241038;
+  --purple-mid: #4e2270;
+  --purple-glow: #9b59d6;
+  --purple-mist: rgba(155, 89, 214, 0.24);
+  --crimson-accent: #c23354;
+  --crimson-glow: rgba(194, 51, 84, 0.48);
+  --gold-antique: #e0b774;
+  --emerald-escape: #6bc497;
+  --border-ornate: rgba(168, 102, 232, 0.42);
+  --border-soft: rgba(132, 76, 186, 0.28);
+  --text-main: #f0e8f7;
+  --text-muted: #b1a0c4;
+  --font-display: Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif;
+  --font-body: Georgia, "Times New Roman", serif;
   --font-mono: "Consolas", "Courier New", monospace;
 }
 
@@ -26,21 +31,34 @@ body {
   padding: 0;
   width: 100%;
   height: 100%;
-  background: var(--bg-void);
+  background: var(--bg-abyss);
   color: var(--text-main);
-  font-family: var(--font-ui);
+  font-family: var(--font-body);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
 
+/* Mysterious purple haunted mansion background */
 .ambient-bg {
   position: fixed;
   inset: 0;
-  background:
-    radial-gradient(circle at 50% 42%, rgba(56, 20, 26, 0.22) 0%, rgba(10, 9, 14, 0.92) 55%, #030305 100%);
   pointer-events: none;
   z-index: 0;
+  background:
+    radial-gradient(ellipse 68% 46% at 50% 10%, rgba(122, 54, 184, 0.34) 0%, transparent 65%),
+    radial-gradient(circle at 18% 72%, rgba(86, 26, 128, 0.32) 0%, transparent 52%),
+    radial-gradient(circle at 84% 78%, rgba(134, 30, 82, 0.25) 0%, transparent 50%),
+    radial-gradient(circle at 50% 48%, rgba(42, 16, 68, 0.58) 0%, rgba(13, 6, 22, 0.94) 62%, #05020a 100%);
+  animation: mistDrift 14s ease-in-out infinite alternate;
+}
+
+.ambient-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(16, 6, 28, 0.55) 0%, transparent 28%, transparent 72%, rgba(6, 2, 12, 0.85) 100%);
 }
 
 .viewport-shell {
@@ -48,44 +66,49 @@ body {
   z-index: 1;
   width: 100%;
   height: 100%;
-  padding: 12px 16px;
+  padding: 14px 18px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 /* Header */
 .game-header {
-  width: min(96vw, calc((100vh - 92px) * 16 / 9), 1180px);
+  width: min(96vw, calc((100vh - 102px) * 16 / 9), 1180px);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 2px 4px;
 }
 
 .title-mark {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
 .title-main {
   font-family: var(--font-display);
-  font-size: clamp(0.95rem, 1.5vw, 1.25rem);
-  letter-spacing: 0.2em;
-  color: var(--text-main);
-  text-shadow: 0 0 18px rgba(179, 38, 53, 0.35);
+  font-size: clamp(1.05rem, 1.7vw, 1.38rem);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: #f6eeff;
+  text-shadow:
+    0 0 14px rgba(155, 89, 214, 0.72),
+    0 2px 8px rgba(0, 0, 0, 0.9);
 }
 
 .title-sub {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.24em;
-  color: var(--accent-crimson-bright);
-  opacity: 0.85;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(0.72rem, 1vw, 0.86rem);
+  letter-spacing: 0.18em;
+  color: var(--gold-antique);
+  text-shadow: 0 0 10px rgba(224, 183, 116, 0.35);
 }
 
 .header-actions {
@@ -96,58 +119,75 @@ body {
 
 .icon-btn {
   appearance: none;
-  background: rgba(18, 15, 22, 0.88);
+  background: linear-gradient(180deg, rgba(44, 20, 66, 0.86) 0%, rgba(22, 10, 36, 0.92) 100%);
   color: var(--text-main);
-  border: 1px solid var(--border-dim);
-  padding: 6px 12px;
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
+  border: 1px solid var(--border-ornate);
+  padding: 7px 14px;
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 600;
   letter-spacing: 0.14em;
   cursor: pointer;
-  border-radius: 3px;
-  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+  border-radius: 5px;
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.65),
+    0 0 12px rgba(155, 89, 214, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform 0.18s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 }
 
 .icon-btn:hover,
 .icon-btn:focus-visible {
-  border-color: var(--accent-crimson);
-  background: rgba(54, 18, 24, 0.65);
-  color: #fff;
+  border-color: #cf96ff;
+  background: linear-gradient(180deg, rgba(78, 34, 114, 0.95) 0%, rgba(42, 16, 68, 0.96) 100%);
+  color: #ffffff;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.75),
+    0 0 18px rgba(176, 108, 240, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transform: translateY(-1px);
   outline: none;
 }
 
-/* Responsive 960x540 (16:9) Game Container */
+.icon-btn:active {
+  transform: translateY(1px);
+}
+
+/* Responsive 960x540 (16:9) Haunted Mansion Canvas Frame */
 .game-container {
   position: relative;
-  width: min(96vw, calc((100vh - 92px) * 16 / 9), 1180px);
+  width: min(96vw, calc((100vh - 102px) * 16 / 9), 1180px);
   aspect-ratio: 960 / 540;
-  background: #030305;
-  border: 1px solid #2d242a;
-  border-radius: 4px;
+  background: #06030a;
+  border: 2px solid rgba(158, 92, 224, 0.56);
+  border-radius: 10px;
   overflow: hidden;
   box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.88),
-    0 0 0 1px rgba(179, 38, 53, 0.18),
-    0 0 42px rgba(90, 18, 28, 0.22);
+    0 28px 75px rgba(0, 0, 0, 0.92),
+    0 0 0 1px rgba(224, 183, 116, 0.18),
+    0 0 36px rgba(138, 66, 204, 0.36),
+    0 0 84px rgba(84, 24, 134, 0.28),
+    inset 0 0 28px rgba(0, 0, 0, 0.85);
+  animation: borderPulse 6s ease-in-out infinite;
 }
 
 #gameCanvas {
   display: block;
   width: 100%;
   height: 100%;
-  background: #040407;
+  background: #050308;
   cursor: crosshair;
   image-rendering: auto;
 }
 
-/* Subtle CRT / Film atmosphere */
+/* Subtle CRT / Atmospheric grain & purple-tinted vignette */
 .crt-overlay {
   position: absolute;
   inset: 0;
   background: repeating-linear-gradient(
     to bottom,
-    rgba(255, 255, 255, 0.014) 0px,
-    rgba(255, 255, 255, 0.014) 1px,
+    rgba(220, 190, 255, 0.015) 0px,
+    rgba(220, 190, 255, 0.015) 1px,
     transparent 1px,
     transparent 3px
   );
@@ -161,9 +201,9 @@ body {
   inset: 0;
   background: radial-gradient(
     ellipse at center,
-    transparent 52%,
-    rgba(0, 0, 0, 0.45) 84%,
-    rgba(0, 0, 0, 0.82) 100%
+    transparent 48%,
+    rgba(16, 6, 28, 0.44) 80%,
+    rgba(6, 2, 12, 0.86) 100%
   );
   pointer-events: none;
   z-index: 3;
@@ -178,8 +218,12 @@ body {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: radial-gradient(circle at center, rgba(10, 6, 10, 0.56) 0%, rgba(3, 2, 5, 0.86) 100%);
-  backdrop-filter: blur(2px);
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(32, 12, 52, 0.56) 0%,
+    rgba(6, 2, 12, 0.88) 100%
+  );
+  backdrop-filter: blur(3px);
 }
 
 .overlay-screen[hidden] {
@@ -187,89 +231,128 @@ body {
 }
 
 .overlay-title {
-  background: radial-gradient(circle at 50% 42%, rgba(10, 7, 12, 0.34) 0%, rgba(3, 2, 5, 0.82) 100%);
-  backdrop-filter: blur(1px);
+  background: radial-gradient(
+    circle at 50% 42%,
+    rgba(36, 14, 58, 0.36) 0%,
+    rgba(6, 2, 12, 0.84) 100%
+  );
+  backdrop-filter: blur(1.5px);
 }
 
 .overlay-card {
-  width: min(560px, 92%);
+  width: min(580px, 92%);
   text-align: center;
-  padding: clamp(18px, 3vw, 32px) clamp(20px, 3.6vw, 36px);
-  background: rgba(8, 7, 11, 0.84);
-  border: 1px solid rgba(154, 48, 60, 0.42);
-  border-radius: 4px;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.82);
+  padding: clamp(20px, 3.2vw, 34px) clamp(22px, 3.8vw, 40px);
+  background: linear-gradient(
+    180deg,
+    rgba(28, 12, 46, 0.88) 0%,
+    rgba(12, 5, 22, 0.92) 100%
+  );
+  border: 1px solid var(--border-ornate);
+  border-radius: 8px;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.86),
+    0 0 32px rgba(138, 66, 204, 0.28),
+    inset 0 1px 0 rgba(255, 232, 255, 0.14),
+    inset 0 0 28px rgba(0, 0, 0, 0.5);
 }
 
 .title-card {
-  background: rgba(7, 6, 10, 0.72);
-  border-color: rgba(168, 44, 58, 0.38);
+  background: linear-gradient(
+    180deg,
+    rgba(26, 11, 42, 0.78) 0%,
+    rgba(10, 4, 18, 0.84) 100%
+  );
+  border-color: rgba(176, 108, 240, 0.5);
 }
 
 .danger-card {
-  border-color: rgba(212, 48, 64, 0.7);
-  box-shadow: 0 0 60px rgba(140, 18, 28, 0.36);
+  border-color: rgba(218, 56, 86, 0.75);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.9),
+    0 0 48px rgba(182, 24, 54, 0.4),
+    inset 0 0 28px rgba(80, 8, 20, 0.35);
 }
 
 .victory-card {
-  border-color: rgba(109, 163, 132, 0.55);
-  box-shadow: 0 0 56px rgba(64, 124, 92, 0.25);
+  border-color: rgba(107, 196, 151, 0.65);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.9),
+    0 0 48px rgba(72, 168, 122, 0.32),
+    inset 0 0 24px rgba(16, 56, 38, 0.3);
 }
 
 .eyebrow {
   margin: 0 0 8px;
-  font-family: var(--font-mono);
-  font-size: clamp(0.6rem, 0.9vw, 0.72rem);
-  letter-spacing: 0.3em;
-  color: var(--accent-amber);
-  opacity: 0.9;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(0.68rem, 1vw, 0.8rem);
+  letter-spacing: 0.26em;
+  color: var(--gold-antique);
+  text-shadow: 0 0 12px rgba(224, 183, 116, 0.4);
 }
 
 .game-logo {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(1.75rem, 4vw, 3rem);
+  font-size: clamp(1.85rem, 4.1vw, 3.05rem);
+  font-weight: 700;
   line-height: 1.08;
   letter-spacing: 0.14em;
-  color: #f4ece2;
+  color: #f8f0ff;
   text-shadow:
-    0 2px 24px rgba(179, 38, 53, 0.65),
-    0 0 4px rgba(255, 220, 200, 0.25);
+    0 0 18px rgba(168, 92, 240, 0.78),
+    0 0 42px rgba(126, 46, 196, 0.55),
+    0 4px 12px rgba(0, 0, 0, 0.95);
   animation: eerieFlicker 5.5s infinite ease-in-out;
 }
 
 .game-logo span {
   display: block;
-  margin-top: 6px;
-  font-family: var(--font-mono);
-  font-size: clamp(0.75rem, 1.45vw, 1.02rem);
+  margin-top: 8px;
+  font-family: var(--font-display);
+  font-style: italic;
   font-weight: 400;
-  letter-spacing: 0.38em;
-  color: var(--accent-crimson-bright);
-  text-shadow: 0 0 14px rgba(223, 58, 75, 0.55);
+  font-size: clamp(0.84rem, 1.55vw, 1.12rem);
+  letter-spacing: 0.3em;
+  color: #f06c8a;
+  text-shadow:
+    0 0 16px rgba(214, 58, 94, 0.65),
+    0 2px 6px rgba(0, 0, 0, 0.9);
 }
 
 .overlay-card h2 {
   margin: 0 0 14px;
   font-family: var(--font-display);
-  font-size: clamp(1.4rem, 2.8vw, 2.1rem);
+  font-size: clamp(1.45rem, 2.9vw, 2.15rem);
   letter-spacing: 0.16em;
-  color: #f4ece2;
+  color: #f8f0ff;
+  text-shadow:
+    0 0 16px rgba(168, 92, 240, 0.52),
+    0 2px 8px rgba(0, 0, 0, 0.9);
 }
 
 .tagline,
 .stats-summary {
-  margin: 14px auto 20px;
+  margin: 14px auto 22px;
   max-width: 44ch;
-  font-size: clamp(0.78rem, 1.15vw, 0.92rem);
-  line-height: 1.5;
-  color: #c8bfb5;
+  font-family: var(--font-body);
+  font-size: clamp(0.82rem, 1.18vw, 0.96rem);
+  line-height: 1.58;
+  color: #d7c7e8;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.tagline strong {
+  color: var(--gold-antique);
+  font-weight: 700;
 }
 
 .stats-summary {
   font-family: var(--font-mono);
-  font-size: clamp(0.74rem, 1.1vw, 0.86rem);
+  font-size: clamp(0.75rem, 1.1vw, 0.86rem);
   letter-spacing: 0.08em;
+  color: #e4d4f5;
 }
 
 .btn-row {
@@ -284,32 +367,43 @@ body {
   align-items: center;
 }
 
+/* Attractive Gothic Glowing Buttons */
 .primary-btn,
 .secondary-btn {
+  position: relative;
   appearance: none;
-  min-width: 210px;
-  padding: 11px 26px;
-  font-family: var(--font-mono);
-  font-size: clamp(0.76rem, 1.1vw, 0.88rem);
-  letter-spacing: 0.2em;
+  min-width: 224px;
+  padding: 12px 30px;
+  font-family: var(--font-display);
+  font-size: clamp(0.82rem, 1.15vw, 0.94rem);
+  font-weight: 700;
+  letter-spacing: 0.18em;
   cursor: pointer;
-  border-radius: 3px;
-  transition: transform 0.14s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  border-radius: 6px;
+  overflow: hidden;
+  transition: transform 0.16s ease, background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
 }
 
 .primary-btn {
-  background: linear-gradient(180deg, #8e1e2b 0%, #61121c 100%);
-  color: #fff6ef;
-  border: 1px solid #d14655;
-  box-shadow: 0 6px 24px rgba(142, 30, 43, 0.42);
+  background: linear-gradient(180deg, #6e2d9e 0%, #3d145c 58%, #280a3d 100%);
+  color: #fbf5ff;
+  border: 1px solid #c98cff;
+  box-shadow:
+    0 8px 26px rgba(0, 0, 0, 0.72),
+    0 0 22px rgba(155, 89, 214, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
 }
 
 .primary-btn:hover,
 .primary-btn:focus-visible {
-  background: linear-gradient(180deg, #a82534 0%, #731622 100%);
-  border-color: #f06c7a;
-  box-shadow: 0 8px 30px rgba(212, 52, 70, 0.56);
-  transform: translateY(-1px);
+  background: linear-gradient(180deg, #873ec0 0%, #4e1b78 58%, #340e52 100%);
+  border-color: #ebc9ff;
+  box-shadow:
+    0 10px 32px rgba(0, 0, 0, 0.82),
+    0 0 32px rgba(188, 122, 250, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  transform: translateY(-2px);
   outline: none;
 }
 
@@ -317,57 +411,85 @@ body {
   transform: translateY(1px);
 }
 
+.danger-btn {
+  background: linear-gradient(180deg, #a62444 0%, #681028 58%, #47081a 100%);
+  border-color: #f06c8a;
+  box-shadow:
+    0 8px 26px rgba(0, 0, 0, 0.76),
+    0 0 24px rgba(194, 51, 84, 0.5),
+    inset 0 1px 0 rgba(255, 220, 230, 0.26);
+}
+
+.danger-btn:hover,
+.danger-btn:focus-visible {
+  background: linear-gradient(180deg, #c22e52 0%, #7d1532 58%, #580b21 100%);
+  border-color: #ff9cb2;
+  box-shadow:
+    0 10px 32px rgba(0, 0, 0, 0.84),
+    0 0 34px rgba(235, 72, 110, 0.72),
+    inset 0 1px 0 rgba(255, 235, 240, 0.36);
+}
+
 .secondary-btn {
-  background: rgba(20, 18, 24, 0.9);
+  background: linear-gradient(180deg, rgba(36, 18, 56, 0.92) 0%, rgba(18, 9, 30, 0.94) 100%);
   color: var(--text-main);
-  border: 1px solid #413842;
+  border: 1px solid var(--border-ornate);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .secondary-btn:hover,
 .secondary-btn:focus-visible {
-  border-color: var(--accent-amber);
-  color: #fff;
+  border-color: var(--gold-antique);
+  color: #ffffff;
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.78),
+    0 0 18px rgba(224, 183, 116, 0.32);
+  transform: translateY(-1px);
   outline: none;
 }
 
 .controls-grid {
-  margin-top: 20px;
+  margin-top: 22px;
   padding-top: 14px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid rgba(168, 102, 232, 0.22);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px 10px;
-  font-size: clamp(0.62rem, 0.92vw, 0.74rem);
+  font-family: var(--font-body);
+  font-size: clamp(0.66rem, 0.96vw, 0.78rem);
   color: var(--text-muted);
 }
 
 kbd {
   display: inline-block;
-  padding: 1px 5px;
+  padding: 1px 6px;
   font-family: var(--font-mono);
-  font-size: 0.9em;
-  color: #f0e4d4;
-  background: rgba(34, 28, 36, 0.9);
-  border: 1px solid rgba(217, 160, 86, 0.35);
+  font-size: 0.86em;
+  color: #f6e7ff;
+  background: rgba(46, 20, 72, 0.88);
+  border: 1px solid rgba(186, 126, 240, 0.48);
   border-radius: 3px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
 }
 
 /* Footer */
 .game-footer {
-  width: min(96vw, calc((100vh - 92px) * 16 / 9), 1180px);
+  width: min(96vw, calc((100vh - 102px) * 16 / 9), 1180px);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
   letter-spacing: 0.16em;
   color: var(--text-muted);
-  opacity: 0.85;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
 }
 
 .game-footer .dot {
-  color: var(--accent-crimson);
+  color: var(--purple-glow);
 }
 
 /* Touch Controls */
@@ -403,20 +525,21 @@ kbd {
 }
 
 .touch-controls button {
-  background: rgba(14, 12, 18, 0.68);
-  color: #efe4d6;
-  border: 1px solid rgba(217, 160, 86, 0.35);
+  background: rgba(34, 14, 54, 0.74);
+  color: #f4ebff;
+  border: 1px solid rgba(176, 108, 240, 0.45);
   border-radius: 6px;
   min-width: 42px;
   min-height: 42px;
   padding: 0 10px;
-  font-family: var(--font-mono);
+  font-family: var(--font-display);
   font-size: 0.68rem;
   letter-spacing: 0.08em;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
 }
 
 .touch-controls button:active {
-  background: rgba(160, 32, 46, 0.72);
+  background: rgba(110, 42, 168, 0.85);
 }
 
 @media (hover: none) and (pointer: coarse) {
@@ -428,7 +551,7 @@ kbd {
 @media (max-width: 640px) {
   .viewport-shell {
     padding: 8px;
-    gap: 6px;
+    gap: 8px;
   }
 
   .controls-grid {
@@ -442,6 +565,30 @@ kbd {
 
 @keyframes eerieFlicker {
   0%, 19%, 21%, 62%, 64%, 100% { opacity: 1; }
-  20% { opacity: 0.76; }
-  63% { opacity: 0.85; }
+  20% { opacity: 0.78; }
+  63% { opacity: 0.88; }
+}
+
+@keyframes borderPulse {
+  0%, 100% {
+    box-shadow:
+      0 28px 75px rgba(0, 0, 0, 0.92),
+      0 0 0 1px rgba(224, 183, 116, 0.16),
+      0 0 34px rgba(138, 66, 204, 0.34),
+      0 0 80px rgba(84, 24, 134, 0.24),
+      inset 0 0 28px rgba(0, 0, 0, 0.85);
+  }
+  50% {
+    box-shadow:
+      0 28px 75px rgba(0, 0, 0, 0.92),
+      0 0 0 1px rgba(224, 183, 116, 0.28),
+      0 0 46px rgba(168, 86, 240, 0.5),
+      0 0 98px rgba(108, 34, 168, 0.36),
+      inset 0 0 28px rgba(0, 0, 0, 0.85);
+  }
+}
+
+@keyframes mistDrift {
+  0% { filter: brightness(0.95) saturate(1.0); }
+  100% { filter: brightness(1.08) saturate(1.12); }
 }
