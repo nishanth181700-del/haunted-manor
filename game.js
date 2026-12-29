@@ -119,21 +119,57 @@
     }
   }
 
-  function createPlayer() {
+  const CHARACTERS = {
+    investigator: {
+      name: "INVESTIGATOR",
+      speed: 122,
+      sprintSpeed: 196,
+      maxHealth: 100,
+      maxStamina: 100,
+      maxBattery: 100,
+      coatColor: "#4d5563",
+    },
+    runner: {
+      name: "RUNNER",
+      speed: 138,
+      sprintSpeed: 218,
+      maxHealth: 85,
+      maxStamina: 125,
+      maxBattery: 90,
+      coatColor: "#3b5952",
+    },
+    occultist: {
+      name: "OCCULTIST",
+      speed: 118,
+      sprintSpeed: 188,
+      maxHealth: 110,
+      maxStamina: 95,
+      maxBattery: 130,
+      coatColor: "#543866",
+    },
+  };
+
+  let selectedCharacterKey = "investigator";
+
+  function initializeCharacter(characterKey = selectedCharacterKey) {
+    selectedCharacterKey = CHARACTERS[characterKey] ? characterKey : "investigator";
+    const profile = CHARACTERS[selectedCharacterKey];
     return {
+      role: profile.name,
+      coatColor: profile.coatColor,
       x: manor.playerSpawn.x,
       y: manor.playerSpawn.y,
       radius: 11,
       angle: -Math.PI / 2,
-      speed: 122,
-      sprintSpeed: 196,
-      health: 100,
-      maxHealth: 100,
-      stamina: 100,
-      maxStamina: 100,
+      speed: profile.speed,
+      sprintSpeed: profile.sprintSpeed,
+      health: profile.maxHealth,
+      maxHealth: profile.maxHealth,
+      stamina: profile.maxStamina,
+      maxStamina: profile.maxStamina,
       exhausted: false,
-      battery: 100,
-      maxBattery: 100,
+      battery: profile.maxBattery,
+      maxBattery: profile.maxBattery,
       flashlightOn: true,
       flickerFactor: 1,
       hiding: false,
@@ -145,6 +181,10 @@
       sprinting: false,
       noiseLevel: 0,
     };
+  }
+
+  function createPlayer() {
+    return initializeCharacter(selectedCharacterKey);
   }
 
   function createEnemy(spawn, isShade) {
@@ -1186,7 +1226,7 @@
     ctx.rotate(player.angle);
 
     // Trench coat shoulders
-    ctx.fillStyle = "#4d5563";
+    ctx.fillStyle = player.coatColor || "#4d5563";
     ctx.beginPath();
     ctx.ellipse(-1, 0, 9.5, 11.5, 0, 0, Math.PI * 2);
     ctx.fill();
