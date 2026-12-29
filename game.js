@@ -118,6 +118,10 @@
   let dustMotes = [];
   let bloodRipples = [];
   let particles = [];
+  let bossProjectiles = [];
+  let bossShockwaves = [];
+  let bossAttackTimer = 3.2;
+  let bossNextAttackShock = false;
 
   function spawnParticles(x, y, count, colors, speedMin = 40, speedMax = 150, sizeMin = 2, sizeMax = 4.5, lifeMax = 0.7) {
     for (let i = 0; i < count; i++) {
@@ -368,6 +372,10 @@
     }
     bloodRipples = [];
     particles = [];
+    bossProjectiles = [];
+    bossShockwaves = [];
+    bossAttackTimer = 3.2;
+    bossNextAttackShock = false;
     initDustMotes();
 
     if (levelIdx === 0) {
@@ -742,6 +750,7 @@
 
     updateBloodRipples(dt);
     updateParticles(dt);
+    updateBossAttacks(dt);
     updatePlayer(dt);
     updateMovingObstacles(dt);
     updatePickups(dt);
@@ -1222,6 +1231,7 @@
     }
 
     renderBloodRipples();
+    renderBossAttacks();
     renderParticles();
     renderMovingObstacles();
     renderManorWalls();
@@ -1865,6 +1875,145 @@
       ctx.strokeRect(o.x + 0.5, o.y + 0.5, o.w - 1, o.h - 1);
       ctx.fillStyle = "#ff4d63";
       ctx.fillRect(o.x + o.w / 2 - 4, o.y + o.h / 2 - 2, 8, 4);
+      ctx.restore();
+    }
+  }
+
+  function updateBossAttacks(dt) {
+    // Locate active Dark Lord boss
+    const boss = enemies.find((e) => e.isBoss && e.active);
+    if (boss && boss.stunTimer <= 0) {
+      bossAttackTimer -= dt;
+      if (bossAttackTimer <= 0) {
+        bossAttackTimer = 3.4;
+        if (bossNextAttackShock) {
+          bossShockwaves.push({ x: boss.x, y: boss.y, r: 16, maxR: 185, life: 1.05, hitPlayer: false });
+          spawnParticles(boss.x, boss.y, 18, ["#ff3b5c", "#e05cff", "#ffe07d"], 60, 175, 2.5, 5, 0.7);
+          audio.playChaseSting();
+          showToast("WARNING: DARK LORD SHOCKWAVE!", "#ff4d63", 1.8);
+        } else {
+          const baseAng = Math.atan2(player.y - boss.y, player.x - boss.x);
+          [-0.22, 0, 0.22].forEach((offset) => {
+            const a = baseAng + offset;
+            bossProjectiles.push({
+              x: boss.x + Math.cos(a) * 24,
+              y: boss.y + Math.sin(a) * 24,
+              vx: Math.cos(a) * 195,
+              vy: Math.sin(a) * 195,
+              r: 7,
+              life: 3.5,
+            });
+          });
+          audio.playLocked();
+          showToast("WARNING: DARK ORBS INCOMING!", "#e38aff", 1.6);
+        }
+        bossNextAttackShock = !bossNextAttackShock;
+      }
+    }
+
+    // Update projectiles & collision
+    for (let i = bossProjectiles.length - 1; i >= 0; i--) {
+      const p = bossProjectiles[i];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      const col = Math.floor(p.x / manor.tileSize);
+      const row = Math.floor(p.y / manor.tileSize);
+      if (p.life <= 0 || isSolidTile(col, row)) {
+        spawnParticles(p.x, p.y, 6, ["#e05cff", "#ff4d63"], 30, 90, 1.8, 3.2, 0.35);
+        bossProjectiles.splice(i, 1);
+        continue;
+      }
+      if (!player.hiding && player.invulnTimer <= 0 && Math.hypot(player.x - p.x, player.y - p.y) < player.radius + p.r) {
+        bossProjectiles.splice(i, 1);
+        player.hearts = Math.max(0, player.hearts - 1);
+        player.health = Math.round((player.hearts / player.maxHearts) * player.maxHealth);
+        damageTaken += 1;
+        player.invulnTimer = 2.0;
+        damageFlash = 0.9;
+        shakeMag = 10;
+        bloodRipples.push({ x: player.x, y: player.y, r: 8, life: 0.7 });
+        spawnParticles(player.x, player.y, 18, ["#ff3b5c", "#e05cff"], 60, 180, 2, 4.5, 0.7);
+        if (player.hearts <= 0) {
+          triggerGameOver("SLAIN BY DARK LORD ORB");
+          return;
+        }
+        player.x = manor.playerSpawn.x;
+        player.y = manor.playerSpawn.y;
+        resolveCircleWorldCollision(player);
+        audio.playDamage();
+        showToast(`DARK ORB HIT! ${player.hearts}/${player.maxHearts} HEARTS`, "#ff4d63", 2.0);
+      }
+    }
+
+    // Update ground shockwaves & ring collision
+    for (let i = bossShockwaves.length - 1; i >= 0; i--) {
+      const sw = bossShockwaves[i];
+      sw.life -= dt;
+      sw.r += dt * 165;
+      if (sw.life <= 0 || sw.r >= sw.maxR) {
+        bossShockwaves.splice(i, 1);
+        continue;
+      }
+      const d = Math.hypot(player.x - sw.x, player.y - sw.y);
+      if (!sw.hitPlayer && !player.hiding && player.invulnTimer <= 0 && Math.abs(d - sw.r) < player.radius + 7) {
+        sw.hitPlayer = true;
+        player.hearts = Math.max(0, player.hearts - 1);
+        player.health = Math.round((player.hearts / player.maxHearts) * player.maxHealth);
+        damageTaken += 1;
+        player.invulnTimer = 2.0;
+        damageFlash = 0.92;
+        shakeMag = 11;
+        bloodRipples.push({ x: player.x, y: player.y, r: 8, life: 0.75 });
+        spawnParticles(player.x, player.y, 20, ["#ff3b5c", "#ffe07d", "#e05cff"], 60, 190, 2, 4.8, 0.75);
+        if (player.hearts <= 0) {
+          triggerGameOver("SHATTERED BY SHOCKWAVE");
+          return;
+        }
+        player.x = manor.playerSpawn.x;
+        player.y = manor.playerSpawn.y;
+        resolveCircleWorldCollision(player);
+        audio.playDamage();
+        showToast(`SHOCKWAVE HIT! ${player.hearts}/${player.maxHearts} HEARTS`, "#ff4d63", 2.0);
+      }
+    }
+  }
+
+  function renderBossAttacks() {
+    // Ground shockwaves
+    for (let i = 0; i < bossShockwaves.length; i++) {
+      const sw = bossShockwaves[i];
+      const a = Math.max(0, sw.life / 1.05);
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 59, 92, ${0.88 * a})`;
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(224, 92, 255, ${0.55 * a})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, Math.max(2, sw.r - 8), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Dark orb projectiles
+    for (let i = 0; i < bossProjectiles.length; i++) {
+      const p = bossProjectiles[i];
+      ctx.save();
+      const g = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, 15);
+      g.addColorStop(0, "rgba(255, 224, 255, 0.95)");
+      g.addColorStop(0.45, "rgba(218, 52, 198, 0.72)");
+      g.addColorStop(1, "rgba(218, 52, 198, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#fff0ff";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
   }
