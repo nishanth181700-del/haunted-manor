@@ -1,0 +1,1709 @@
+/* HAUNTED MANOR - THE FINAL NIGHTMARE
+ * Core game architecture, rendering context setup, dynamic lighting, AI, and state loop.
+ */
+(function () {
+  "use strict";
+
+  const VIEW_W = 960;
+  const VIEW_H = 540;
+  const TOTAL_KEYS = 4;
+
+  // --- DOM Elements ---
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas ? canvas.getContext("2d") : null;
+
+  const ui = {
+    contextError: document.getElementById("contextError"),
+    titleOverlay: document.getElementById("titleOverlay"),
+    pauseOverlay: document.getElementById("pauseOverlay"),
+    gameOverOverlay: document.getElementById("gameOverOverlay"),
+    victoryOverlay: document.getElementById("victoryOverlay"),
+    startBtn: document.getElementById("startBtn"),
+    resumeBtn: document.getElementById("resumeBtn"),
+    restartFromPauseBtn: document.getElementById("restartFromPauseBtn"),
+    retryBtn: document.getElementById("retryBtn"),
+    playAgainBtn: document.getElementById("playAgainBtn"),
+    pauseBtn: document.getElementById("pauseBtn"),
+    audioToggleBtn: document.getElementById("audioToggleBtn"),
+    audioIcon: document.getElementById("audioIcon"),
+    statusReadout: document.getElementById("statusReadout"),
+    gameOverStats: document.getElementById("gameOverStats"),
+    victoryStats: document.getElementById("victoryStats"),
+    touchLightBtn: document.getElementById("touchLightBtn"),
+    touchInteractBtn: document.getElementById("touchInteractBtn"),
+    touchSprintBtn: document.getElementById("touchSprintBtn"),
+  };
+
+  if (!canvas || !ctx) {
+    if (ui.contextError) ui.contextError.hidden = false;
+    if (ui.titleOverlay) ui.titleOverlay.hidden = true;
+    if (ui.statusReadout) ui.statusReadout.textContent = "CANVAS CONTEXT ERROR";
+    return;
+  }
+
+  // Ensure exact logical canvas dimensions (960 x 540)
+  canvas.width = VIEW_W;
+  canvas.height = VIEW_H;
+  ctx.imageSmoothingEnabled = true;
+
+  // Offscreen lighting buffer matching 960 x 540
+  const lightCanvas = document.createElement("canvas");
+  lightCanvas.width = VIEW_W;
+  lightCanvas.height = VIEW_H;
+  const lightCtx = lightCanvas.getContext("2d");
+
+  const audio = new window.HorrorAudio();
+
+  // --- Game State ---
+  const STATE = {
+    TITLE: "title",
+    PLAYING: "playing",
+    PAUSED: "paused",
+    GAMEOVER: "gameover",
+    VICTORY: "victory",
+  };
+
+  let gameState = STATE.TITLE;
+  let manor = window.ManorData.createManorData();
+  let lastTimestamp = 0;
+  let elapsedTime = 0;
+  let worldTime = 0;
+  let keysCollected = 0;
+  let damageTaken = 0;
+  let shadeAwakened = false;
+
+  // Effects
+  let shakeMag = 0;
+  let damageFlash = 0;
+  let lightningAlpha = 0;
+  let lightningTimer = 11 + Math.random() * 14;
+  let pendingThunder = -1;
+  let roomBanner = { text: "", timer: 0 };
+  let toast = { text: "", color: "#e6dfd5", timer: 0 };
+  let currentRoomName = "";
+  let promptText = "";
+
+  // Camera
+  const camera = {
+    x: 18 * 40 - VIEW_W / 2,
+    y: 18 * 40 - VIEW_H / 2,
+  };
+
+  // Input state
+  const keysDown = new Set();
+  const touchState = { up: false, down: false, left: false, right: false, sprint: false };
+  const mouse = { x: VIEW_W / 2, y: VIEW_H / 2 - 40, active: false };
+
+  // Entities
+  let player = null;
+  let enemies = [];
+  let dustMotes = [];
+  let bloodRipples = [];
+
+  function initDustMotes() {
+    dustMotes = [];
+    for (let i = 0; i < 65; i++) {
+      dustMotes.push({
+        x: Math.random() * manor.width,
+        y: Math.random() * manor.height,
+        r: 0.9 + Math.random() * 1.9,
+        vx: (Math.random() - 0.5) * 14,
+        vy: (Math.random() - 0.5) * 10 - 3,
+        alpha: 0.16 + Math.random() * 0.42,
+      });
+    }
+  }
+
+  function createPlayer() {
+    return {
+      x: manor.playerSpawn.x,
+      y: manor.playerSpawn.y,
+      radius: 11,
+      angle: -Math.PI / 2,
+      speed: 122,
+      sprintSpeed: 196,
+      health: 100,
+      maxHealth: 100,
+      stamina: 100,
+      maxStamina: 100,
+      exhausted: false,
+      battery: 100,
+      maxBattery: 100,
+      flashlightOn: true,
+      flickerFactor: 1,
+      hiding: false,
+      hidingSpot: null,
+      invulnTimer: 0,
+      stepTimer: 0,
+      bobPhase: 0,
+      moving: false,
+      sprinting: false,
+      noiseLevel: 0,
+    };
+  }
+
+  function createEnemy(spawn, isShade) {
+    const startWaypoint = Math.floor(Math.random() * manor.patrol.length);
+    return {
+      x: spawn.x,
+      y: spawn.y,
+      radius: 13,
+      angle: Math.PI / 2,
+      isShade: Boolean(isShade),
+      active: !isShade,
+      state: "patrol", // patrol | investigate | chase | search
+      patrolIdx: startWaypoint,
+      targetX: manor.patrol[startWaypoint].x,
+      targetY: manor.patrol[startWaypoint].y,
+      lastSeenX: spawn.x,
+      lastSeenY: spawn.y,
+      searchTimer: 0,
+      stateCooldown: 0,
+      hoverPhase: Math.random() * Math.PI * 2,
+      speedPatrol: isShade ? 68 : 74,
+      speedInvestigate: isShade ? 96 : 104,
+      speedChase: isShade ? 132 : 146,
+      trail: [],
+      stuckTimer: 0,
+      prevX: spawn.x,
+      prevY: spawn.y,
+      avoidAngle: 0,
+    };
+  }
+
+  function resetGame(targetState = STATE.PLAYING) {
+    manor = window.ManorData.createManorData();
+    player = createPlayer();
+    enemies = manor.wraithSpawns.map((s) => createEnemy(s, s.isShade));
+    bloodRipples = [];
+    initDustMotes();
+
+    elapsedTime = 0;
+    keysCollected = 0;
+    damageTaken = 0;
+    shadeAwakened = false;
+    shakeMag = 0;
+    damageFlash = 0;
+    lightningAlpha = 0;
+    lightningTimer = 10 + Math.random() * 14;
+    pendingThunder = -1;
+    currentRoomName = "";
+    roomBanner = { text: "", timer: 0 };
+    toast = { text: "FIND 4 MANOR KEYS TO UNLOCK THE FRONT GATE", color: "#d9a056", timer: 4.5 };
+
+    camera.x = player.x - VIEW_W / 2;
+    camera.y = player.y - VIEW_H / 2;
+    clampCamera();
+
+    setState(targetState);
+    if (targetState === STATE.PLAYING) {
+      updateRoomDiscovery();
+      showRoomBanner("GRAND FOYER");
+      revealFogAround(player.x, player.y, 4);
+    }
+  }
+
+  function setState(next) {
+    gameState = next;
+    ui.titleOverlay.hidden = next !== STATE.TITLE;
+    ui.pauseOverlay.hidden = next !== STATE.PAUSED;
+    ui.gameOverOverlay.hidden = next !== STATE.GAMEOVER;
+    ui.victoryOverlay.hidden = next !== STATE.VICTORY;
+    ui.pauseBtn.hidden = !(next === STATE.PLAYING || next === STATE.PAUSED);
+
+    const statusLabels = {
+      [STATE.TITLE]: "READY — TITLE SCREEN",
+      [STATE.PLAYING]: "SURVIVING...",
+      [STATE.PAUSED]: "PAUSED",
+      [STATE.GAMEOVER]: "LOST IN DARKNESS",
+      [STATE.VICTORY]: "ESCAPED ALIVE",
+    };
+    ui.statusReadout.textContent = statusLabels[next] || "READY";
+  }
+
+  function showToast(text, color = "#e6dfd5", duration = 2.8) {
+    toast.text = text;
+    toast.color = color;
+    toast.timer = duration;
+  }
+
+  function showRoomBanner(name) {
+    roomBanner.text = name;
+    roomBanner.timer = 2.6;
+  }
+
+  function formatTime(sec) {
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+
+  // --- Collision & Geometry Helpers ---
+  function isSolidTile(col, row) {
+    if (col < 0 || row < 0 || col >= manor.cols || row >= manor.rows) return true;
+    const ch = manor.tiles[row][col];
+    if (ch === "#" || ch === "T") return true;
+    if (ch === "G" && keysCollected < TOTAL_KEYS) return true;
+    return false;
+  }
+
+  function isOpaqueTile(col, row) {
+    if (col < 0 || row < 0 || col >= manor.cols || row >= manor.rows) return true;
+    const ch = manor.tiles[row][col];
+    return ch === "#" || ch === "G";
+  }
+
+  function resolveCircleWorldCollision(entity) {
+    const T = manor.tileSize;
+    const r = entity.radius;
+    const minC = Math.floor((entity.x - r) / T) - 1;
+    const maxC = Math.floor((entity.x + r) / T) + 1;
+    const minR = Math.floor((entity.y - r) / T) - 1;
+    const maxR = Math.floor((entity.y + r) / T) + 1;
+
+    for (let row = minR; row <= maxR; row++) {
+      for (let col = minC; col <= maxC; col++) {
+        if (!isSolidTile(col, row)) continue;
+        const rx = col * T;
+        const ry = row * T;
+        const closestX = Math.max(rx, Math.min(entity.x, rx + T));
+        const closestY = Math.max(ry, Math.min(entity.y, ry + T));
+        const dx = entity.x - closestX;
+        const dy = entity.y - closestY;
+        const distSq = dx * dx + dy * dy;
+
+        if (distSq < r * r) {
+          const dist = Math.sqrt(distSq);
+          if (dist > 0.0001) {
+            const overlap = r - dist;
+            entity.x += (dx / dist) * overlap;
+            entity.y += (dy / dist) * overlap;
+          } else {
+            // Center inside tile — push out along shallowest axis
+            const cx = rx + T / 2;
+            const cy = ry + T / 2;
+            const ox = entity.x - cx;
+            const oy = entity.y - cy;
+            if (Math.abs(ox) > Math.abs(oy)) {
+              entity.x += ox >= 0 ? T / 2 + r : -(T / 2 + r);
+            } else {
+              entity.y += oy >= 0 ? T / 2 + r : -(T / 2 + r);
+            }
+          }
+        }
+      }
+    }
+
+    entity.x = Math.max(T + r, Math.min(manor.width - T - r, entity.x));
+    entity.y = Math.max(T + r, Math.min(manor.height - r, entity.y));
+  }
+
+  function hasLineOfSight(x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+    const steps = Math.ceil(dist / 16);
+    if (steps <= 1) return true;
+    const T = manor.tileSize;
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const sx = x1 + dx * t;
+      const sy = y1 + dy * t;
+      if (isOpaqueTile(Math.floor(sx / T), Math.floor(sy / T))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function revealFogAround(wx, wy, radiusTiles) {
+    const T = manor.tileSize;
+    const pc = Math.floor(wx / T);
+    const pr = Math.floor(wy / T);
+    const r2 = radiusTiles * radiusTiles;
+    for (let r = pr - radiusTiles; r <= pr + radiusTiles; r++) {
+      if (r < 0 || r >= manor.rows) continue;
+      for (let c = pc - radiusTiles; c <= pc + radiusTiles; c++) {
+        if (c < 0 || c >= manor.cols) continue;
+        if ((c - pc) * (c - pc) + (r - pr) * (r - pr) <= r2) {
+          manor.explored[r][c] = 1;
+        }
+      }
+    }
+  }
+
+  function clampCamera() {
+    camera.x = Math.max(0, Math.min(manor.width - VIEW_W, camera.x));
+    camera.y = Math.max(0, Math.min(manor.height - VIEW_H, camera.y));
+  }
+
+  function angleDiff(a, b) {
+    let d = b - a;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
+  // --- Player Actions ---
+  function toggleFlashlight() {
+    if (gameState !== STATE.PLAYING || player.hiding) return;
+    if (!player.flashlightOn && player.battery <= 0.5) {
+      audio.playFlashlightClick(false);
+      showToast("BATTERY DEPLETED — FIND A SPARE BATTERY", "#d9a056", 2.0);
+      return;
+    }
+    player.flashlightOn = !player.flashlightOn;
+    audio.playFlashlightClick(player.flashlightOn);
+  }
+
+  function findNearbyWardrobe() {
+    let best = null;
+    let bestDist = 48;
+    for (let i = 0; i < manor.wardrobes.length; i++) {
+      const w = manor.wardrobes[i];
+      const d = Math.hypot(player.x - w.x, player.y - w.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = w;
+      }
+    }
+    return best;
+  }
+
+  function tryInteract() {
+    if (gameState !== STATE.PLAYING) return;
+
+    if (player.hiding) {
+      player.hiding = false;
+      player.hidingSpot = null;
+      audio.playHide(false);
+      showToast("STEPPED OUT OF COVER", "#c8bfb5", 1.5);
+      return;
+    }
+
+    // Check exit gate
+    const gate = manor.exitZone;
+    if (Math.hypot(player.x - gate.centerX, player.y - gate.centerY) < 62) {
+      if (keysCollected >= TOTAL_KEYS) {
+        triggerVictory();
+      } else {
+        audio.playLocked();
+        showToast(`GATE LOCKED — ${TOTAL_KEYS - keysCollected} KEY(S) REMAINING`, "#df3a4b", 2.5);
+      }
+      return;
+    }
+
+    // Check wardrobe hiding
+    const spot = findNearbyWardrobe();
+    if (spot) {
+      player.hiding = true;
+      player.hidingSpot = spot;
+      player.flashlightOn = false;
+      player.moving = false;
+      player.sprinting = false;
+      audio.playHide(true);
+      showToast(`HIDING IN ${spot.label} — [E] TO EXIT`, "#9ab8a8", 2.2);
+    }
+  }
+
+  function triggerGameOver() {
+    audio.playDamage();
+    setState(STATE.GAMEOVER);
+    ui.gameOverStats.textContent = `KEYS FOUND: ${keysCollected} / ${TOTAL_KEYS}   •   TIME: ${formatTime(elapsedTime)}`;
+  }
+
+  function triggerVictory() {
+    audio.playVictory();
+    setState(STATE.VICTORY);
+    ui.victoryStats.textContent = `TIME: ${formatTime(elapsedTime)}   •   DAMAGE TAKEN: ${Math.round(damageTaken)}   •   KEYS: ${keysCollected}/${TOTAL_KEYS}`;
+  }
+
+  // --- Update Loop ---
+  function update(dt) {
+    worldTime += dt;
+    updateDust(dt);
+    updateLightning(dt);
+
+    if (gameState === STATE.TITLE) {
+      // Gentle living manor pan behind the title card
+      camera.x = manor.width / 2 - VIEW_W / 2 + Math.sin(worldTime * 0.22) * 180;
+      camera.y = manor.height / 2 - VIEW_H / 2 + Math.cos(worldTime * 0.17) * 140;
+      clampCamera();
+      // Move Wraith gracefully through the background halls
+      if (enemies[0]) {
+        enemies[0].hoverPhase += dt * 2.1;
+        enemies[0].x = manor.width / 2 + Math.sin(worldTime * 0.35) * 260;
+        enemies[0].y = manor.height / 2 + Math.cos(worldTime * 0.24) * 160;
+      }
+      return;
+    }
+
+    if (gameState !== STATE.PLAYING) return;
+
+    elapsedTime += dt;
+    shakeMag = Math.max(0, shakeMag - dt * 18);
+    damageFlash = Math.max(0, damageFlash - dt * 1.9);
+    if (roomBanner.timer > 0) roomBanner.timer -= dt;
+    if (toast.timer > 0) toast.timer -= dt;
+
+    updateBloodRipples(dt);
+    updatePlayer(dt);
+    updatePickups();
+    const closestThreat = updateEnemies(dt);
+    audio.updateTension(dt, closestThreat);
+
+    // Smooth camera with subtle mouse look-ahead
+    const lookX = mouse.active && !player.hiding ? (mouse.x - VIEW_W / 2) * 0.14 : 0;
+    const lookY = mouse.active && !player.hiding ? (mouse.y - VIEW_H / 2) * 0.14 : 0;
+    const targetCamX = player.x - VIEW_W / 2 + lookX;
+    const targetCamY = player.y - VIEW_H / 2 + lookY;
+    camera.x += (targetCamX - camera.x) * Math.min(1, dt * 6.5);
+    camera.y += (targetCamY - camera.y) * Math.min(1, dt * 6.5);
+    clampCamera();
+
+    updateRoomDiscovery();
+    updateContextualPrompt();
+
+    // Auto-escape when stepping through unlocked exit gate
+    if (keysCollected >= TOTAL_KEYS && player.y >= manor.height - 28 && Math.abs(player.x - manor.exitZone.centerX) < 38) {
+      triggerVictory();
+    }
+  }
+
+  function updateDust(dt) {
+    for (let i = 0; i < dustMotes.length; i++) {
+      const m = dustMotes[i];
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      if (m.x < 0) m.x += manor.width;
+      if (m.x > manor.width) m.x -= manor.width;
+      if (m.y < 0) m.y += manor.height;
+      if (m.y > manor.height) m.y -= manor.height;
+    }
+  }
+
+  function updateLightning(dt) {
+    if (lightningAlpha > 0) {
+      lightningAlpha = Math.max(0, lightningAlpha - dt * 1.45);
+    }
+    if (pendingThunder > 0) {
+      pendingThunder -= dt;
+      if (pendingThunder <= 0) {
+        audio.playThunder();
+        shakeMag = Math.max(shakeMag, 2.2);
+      }
+    }
+    lightningTimer -= dt;
+    if (lightningTimer <= 0) {
+      lightningAlpha = 0.24 + Math.random() * 0.16;
+      pendingThunder = 0.45 + Math.random() * 0.9;
+      lightningTimer = 18 + Math.random() * 22;
+    }
+  }
+
+  function updateBloodRipples(dt) {
+    for (let i = bloodRipples.length - 1; i >= 0; i--) {
+      bloodRipples[i].life -= dt;
+      bloodRipples[i].r += dt * 42;
+      if (bloodRipples[i].life <= 0) bloodRipples.splice(i, 1);
+    }
+  }
+
+  function updatePlayer(dt) {
+    if (player.invulnTimer > 0) player.invulnTimer -= dt;
+
+    if (player.hiding) {
+      player.noiseLevel = 0;
+      player.stamina = Math.min(player.maxStamina, player.stamina + dt * 22);
+      return;
+    }
+
+    let ix = 0;
+    let iy = 0;
+    if (keysDown.has("KeyW") || keysDown.has("ArrowUp") || touchState.up) iy -= 1;
+    if (keysDown.has("KeyS") || keysDown.has("ArrowDown") || touchState.down) iy += 1;
+    if (keysDown.has("KeyA") || keysDown.has("ArrowLeft") || touchState.left) ix -= 1;
+    if (keysDown.has("KeyD") || keysDown.has("ArrowRight") || touchState.right) ix += 1;
+
+    const moving = ix !== 0 || iy !== 0;
+    player.moving = moving;
+
+    const wantsSprint =
+      moving &&
+      (keysDown.has("ShiftLeft") || keysDown.has("ShiftRight") || touchState.sprint) &&
+      !player.exhausted &&
+      player.stamina > 2;
+
+    player.sprinting = wantsSprint;
+
+    if (wantsSprint) {
+      player.stamina = Math.max(0, player.stamina - dt * 24);
+      if (player.stamina <= 0.5) player.exhausted = true;
+    } else {
+      player.stamina = Math.min(player.maxStamina, player.stamina + dt * (moving ? 10 : 19));
+      if (player.exhausted && player.stamina >= 28) player.exhausted = false;
+    }
+
+    if (moving) {
+      const len = Math.hypot(ix, iy);
+      ix /= len;
+      iy /= len;
+      const spd = wantsSprint ? player.sprintSpeed : player.speed;
+      player.x += ix * spd * dt;
+      player.y += iy * spd * dt;
+      resolveCircleWorldCollision(player);
+      player.bobPhase += dt * (wantsSprint ? 15 : 9);
+      player.noiseLevel = wantsSprint ? 1.0 : 0.32;
+
+      player.stepTimer -= dt;
+      if (player.stepTimer <= 0) {
+        audio.playFootstep(wantsSprint);
+        player.stepTimer = wantsSprint ? 0.25 : 0.42;
+      }
+
+      if (!mouse.active) {
+        const targetAngle = Math.atan2(iy, ix);
+        player.angle += angleDiff(player.angle, targetAngle) * Math.min(1, dt * 11);
+      }
+    } else {
+      player.noiseLevel = 0;
+      player.stepTimer = 0.08;
+    }
+
+    // Mouse aiming
+    if (mouse.active) {
+      const worldMX = mouse.x + camera.x;
+      const worldMY = mouse.y + camera.y;
+      const targetAngle = Math.atan2(worldMY - player.y, worldMX - player.x);
+      player.angle += angleDiff(player.angle, targetAngle) * Math.min(1, dt * 18);
+    }
+
+    // Battery drain & low-battery flicker
+    if (player.flashlightOn) {
+      player.battery = Math.max(0, player.battery - dt * 1.45);
+      if (player.battery <= 0) {
+        player.flashlightOn = false;
+        audio.playFlashlightClick(false);
+        showToast("FLASHLIGHT DIED!", "#df3a4b", 2.2);
+      } else if (player.battery < 26) {
+        const n = Math.sin(worldTime * 31) * Math.sin(worldTime * 13.7);
+        player.flickerFactor = n > 0.65 ? 0.22 : 0.72 + 0.28 * Math.random();
+      } else {
+        player.flickerFactor = 0.96 + 0.04 * Math.sin(worldTime * 7.5);
+      }
+    } else {
+      player.flickerFactor = 0;
+    }
+
+    revealFogAround(player.x, player.y, player.flashlightOn ? 5 : 3);
+  }
+
+  function updatePickups() {
+    for (let i = 0; i < manor.keys.length; i++) {
+      const k = manor.keys[i];
+      if (!k.collected && Math.hypot(player.x - k.x, player.y - k.y) < 28) {
+        k.collected = true;
+        keysCollected++;
+        audio.playPickup("key");
+        if (keysCollected >= TOTAL_KEYS) {
+          showToast("ALL 4 KEYS FOUND! ESCAPE THROUGH THE FRONT GATE!", "#6da384", 4.5);
+        } else {
+          showToast(`BRASS KEY FOUND (${keysCollected} / ${TOTAL_KEYS})`, "#e8c26b", 2.8);
+        }
+
+        // Escalate horror when 2nd key is taken
+        if (keysCollected === 2 && !shadeAwakened && enemies[1]) {
+          shadeAwakened = true;
+          enemies[1].active = true;
+          audio.playChaseSting();
+          shakeMag = Math.max(shakeMag, 4.5);
+          showToast("A SECOND PRESENCE AWAKENS IN THE MANOR...", "#df3a4b", 3.6);
+        }
+      }
+    }
+
+    for (let i = 0; i < manor.batteries.length; i++) {
+      const b = manor.batteries[i];
+      if (!b.collected && player.battery < 99 && Math.hypot(player.x - b.x, player.y - b.y) < 26) {
+        b.collected = true;
+        player.battery = Math.min(player.maxBattery, player.battery + 48);
+        audio.playPickup("battery");
+        showToast("+BATTERY CHARGE", "#8cd1f0", 1.9);
+      }
+    }
+
+    for (let i = 0; i < manor.medkits.length; i++) {
+      const m = manor.medkits[i];
+      if (!m.collected && player.health < 99 && Math.hypot(player.x - m.x, player.y - m.y) < 26) {
+        m.collected = true;
+        player.health = Math.min(player.maxHealth, player.health + 38);
+        audio.playPickup("medkit");
+        showToast("+HEALTH RESTORED", "#7fd1a0", 1.9);
+      }
+    }
+  }
+
+  function updateEnemies(dt) {
+    let highestThreat = 0;
+
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e.active) continue;
+
+      e.hoverPhase += dt * (e.state === "chase" ? 7.2 : 3.2);
+      if (e.stateCooldown > 0) e.stateCooldown -= dt;
+
+      // Record shadowy trail
+      e.trail.push({ x: e.x, y: e.y, a: 0.45 });
+      if (e.trail.length > 10) e.trail.shift();
+      for (let t = 0; t < e.trail.length; t++) e.trail[t].a *= 0.88;
+
+      const dx = player.x - e.x;
+      const dy = player.y - e.y;
+      const dist = Math.hypot(dx, dy);
+
+      // Threat meter drives heartbeat & screen distortion
+      const threatRadius = e.state === "chase" ? 390 : 280;
+      const localThreat = Math.max(0, 1 - dist / threatRadius);
+      if (localThreat > highestThreat) highestThreat = localThreat;
+
+      // Detection logic
+      const sightRange = player.hiding
+        ? 0
+        : player.flashlightOn
+          ? 275
+          : 138;
+      const hearsPlayer =
+        !player.hiding &&
+        player.noiseLevel > 0.8 &&
+        dist < 260;
+
+      const canSee =
+        !player.hiding &&
+        dist < sightRange &&
+        hasLineOfSight(e.x, e.y, player.x, player.y);
+
+      if (canSee) {
+        if (e.state !== "chase" && e.stateCooldown <= 0) {
+          audio.playChaseSting();
+          shakeMag = Math.max(shakeMag, 3.8);
+          e.stateCooldown = 5;
+        }
+        e.state = "chase";
+        e.lastSeenX = player.x;
+        e.lastSeenY = player.y;
+        e.targetX = player.x;
+        e.targetY = player.y;
+        e.searchTimer = 4.2;
+      } else if (hearsPlayer && e.state !== "chase") {
+        e.state = "investigate";
+        e.targetX = player.x;
+        e.targetY = player.y;
+        e.searchTimer = 3.2;
+      } else if (e.state === "chase") {
+        e.targetX = e.lastSeenX;
+        e.targetY = e.lastSeenY;
+        if (Math.hypot(e.targetX - e.x, e.targetY - e.y) < 28 || player.hiding) {
+          e.state = "search";
+          e.searchTimer = 3.4;
+        }
+      } else if (e.state === "investigate") {
+        if (Math.hypot(e.targetX - e.x, e.targetY - e.y) < 28) {
+          e.state = "search";
+          e.searchTimer = 2.6;
+        }
+      } else if (e.state === "search") {
+        e.searchTimer -= dt;
+        e.angle += Math.sin(worldTime * 3.1 + i) * dt * 2.2;
+        if (e.searchTimer <= 0) {
+          e.state = "patrol";
+          e.patrolIdx = (e.patrolIdx + 1) % manor.patrol.length;
+          e.targetX = manor.patrol[e.patrolIdx].x;
+          e.targetY = manor.patrol[e.patrolIdx].y;
+        }
+      } else {
+        // Patrol
+        const wp = manor.patrol[e.patrolIdx];
+        e.targetX = wp.x;
+        e.targetY = wp.y;
+        if (Math.hypot(wp.x - e.x, wp.y - e.y) < 30) {
+          e.patrolIdx = (e.patrolIdx + 1 + Math.floor(Math.random() * 2)) % manor.patrol.length;
+        }
+      }
+
+      // Movement with simple obstacle avoidance steering
+      if (e.state !== "search") {
+        const speed =
+          e.state === "chase"
+            ? e.speedChase
+            : e.state === "investigate"
+              ? e.speedInvestigate
+              : e.speedPatrol;
+
+        let desiredAngle = Math.atan2(e.targetY - e.y, e.targetX - e.x);
+
+        // Stuck detection to steer smoothly around walls/tables
+        const movedDist = Math.hypot(e.x - e.prevX, e.y - e.prevY);
+        if (movedDist < speed * dt * 0.25) {
+          e.stuckTimer += dt;
+          if (e.stuckTimer > 0.25) {
+            if (e.avoidAngle === 0) {
+              e.avoidAngle = Math.random() < 0.5 ? Math.PI * 0.52 : -Math.PI * 0.52;
+            }
+            desiredAngle += e.avoidAngle;
+          }
+          if (e.stuckTimer > 1.8 && e.state === "patrol") {
+            e.patrolIdx = (e.patrolIdx + 1) % manor.patrol.length;
+            e.stuckTimer = 0;
+            e.avoidAngle = 0;
+          }
+        } else {
+          e.stuckTimer = Math.max(0, e.stuckTimer - dt * 1.5);
+          if (e.stuckTimer <= 0.05) e.avoidAngle = 0;
+        }
+
+        e.prevX = e.x;
+        e.prevY = e.y;
+
+        e.angle += angleDiff(e.angle, desiredAngle) * Math.min(1, dt * 6.5);
+        e.x += Math.cos(desiredAngle) * speed * dt;
+        e.y += Math.sin(desiredAngle) * speed * dt;
+        resolveCircleWorldCollision(e);
+      }
+
+      // Attack / Contact Damage
+      if (!player.hiding && player.invulnTimer <= 0 && dist < player.radius + e.radius + 4) {
+        const dmg = e.isShade ? 26 : 34;
+        player.health = Math.max(0, player.health - dmg);
+        damageTaken += dmg;
+        player.invulnTimer = 1.65;
+        damageFlash = 0.85;
+        shakeMag = 10;
+        bloodRipples.push({ x: player.x, y: player.y, r: 8, life: 0.7 });
+
+        // Knockback away from entity
+        const nx = dist > 0.01 ? dx / dist : 0;
+        const ny = dist > 0.01 ? dy / dist : 1;
+        player.x += nx * 30;
+        player.y += ny * 30;
+        resolveCircleWorldCollision(player);
+
+        if (player.health <= 0) {
+          triggerGameOver();
+          return 1;
+        } else {
+          audio.playDamage();
+          showToast("THE WRAITH STRUCK YOU! RUN!", "#df3a4b", 1.8);
+        }
+      }
+    }
+
+    return Math.min(1, highestThreat);
+  }
+
+  function updateRoomDiscovery() {
+    const rm = window.ManorData.getRoomAt(player.x, player.y);
+    if (rm.name !== currentRoomName) {
+      currentRoomName = rm.name;
+      if (rm.name !== "CORRIDOR") {
+        showRoomBanner(rm.name);
+      }
+    }
+  }
+
+  function updateContextualPrompt() {
+    promptText = "";
+    if (player.hiding) {
+      promptText = "[E] STEP OUT OF COVER";
+      return;
+    }
+    const gate = manor.exitZone;
+    if (Math.hypot(player.x - gate.centerX, player.y - gate.centerY) < 64) {
+      promptText =
+        keysCollected >= TOTAL_KEYS
+          ? "[E] OPEN FRONT GATE — ESCAPE!"
+          : `FRONT GATE LOCKED (${keysCollected} / ${TOTAL_KEYS} KEYS)`;
+      return;
+    }
+    const spot = findNearbyWardrobe();
+    if (spot) {
+      promptText = `[E] HIDE IN ${spot.label}`;
+    }
+  }
+
+  // --- Rendering ---
+  function render() {
+    ctx.save();
+    ctx.fillStyle = "#040407";
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    // Apply micro screen shake
+    const sx = shakeMag > 0.1 ? (Math.random() - 0.5) * shakeMag * 2 : 0;
+    const sy = shakeMag > 0.1 ? (Math.random() - 0.5) * shakeMag * 2 : 0;
+
+    ctx.save();
+    ctx.translate(-Math.floor(camera.x) + sx, -Math.floor(camera.y) + sy);
+
+    renderManorFloors();
+    renderDecals();
+    renderWardrobes();
+    renderPickups();
+    renderCandelabras();
+    renderPlayer();
+    renderEnemies();
+    renderBloodRipples();
+    renderManorWalls();
+    renderDustMotes();
+
+    ctx.restore();
+
+    // Dynamic lighting / darkness pass
+    renderLightingOverlay();
+
+    // Atmospheric horror post-processing
+    renderAtmosphereFX();
+
+    // Active gameplay HUD (hidden on Title screen)
+    if (gameState !== STATE.TITLE) {
+      renderHUD();
+    }
+
+    ctx.restore();
+  }
+
+  function renderManorFloors() {
+    const T = manor.tileSize;
+    const startCol = Math.max(0, Math.floor(camera.x / T) - 1);
+    const endCol = Math.min(manor.cols - 1, Math.ceil((camera.x + VIEW_W) / T) + 1);
+    const startRow = Math.max(0, Math.floor(camera.y / T) - 1);
+    const endRow = Math.min(manor.rows - 1, Math.ceil((camera.y + VIEW_H) / T) + 1);
+
+    for (let r = startRow; r <= endRow; r++) {
+      for (let c = startCol; c <= endCol; c++) {
+        const ch = manor.tiles[r][c];
+        const x = c * T;
+        const y = r * T;
+
+        if (ch === "s") {
+          // Cold aged stone tiles
+          ctx.fillStyle = (r + c) % 2 === 0 ? "#20222a" : "#1a1c24";
+          ctx.fillRect(x, y, T, T);
+          ctx.strokeStyle = "rgba(8, 9, 14, 0.55)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x + 0.5, y + 0.5, T - 1, T - 1);
+        } else if (ch === "c") {
+          // Worn crimson manor carpet
+          ctx.fillStyle = (r + c) % 2 === 0 ? "#3f1720" : "#38141c";
+          ctx.fillRect(x, y, T, T);
+          ctx.fillStyle = "rgba(182, 134, 68, 0.08)";
+          ctx.fillRect(x + 4, y + 4, T - 8, T - 8);
+        } else if (ch === "G") {
+          // Front Gate threshold
+          ctx.fillStyle = keysCollected >= TOTAL_KEYS ? "#1c3326" : "#22161b";
+          ctx.fillRect(x, y, T, T);
+        } else {
+          // Dark weathered hardwood planks
+          ctx.fillStyle = r % 2 === 0 ? "#231a15" : "#1e1612";
+          ctx.fillRect(x, y, T, T);
+          ctx.strokeStyle = "rgba(10, 7, 5, 0.48)";
+          ctx.beginPath();
+          ctx.moveTo(x, y + T * 0.5);
+          ctx.lineTo(x + T, y + T * 0.5);
+          ctx.moveTo(x + T * ((c + r) % 2 === 0 ? 0.35 : 0.72), y);
+          ctx.lineTo(x + T * ((c + r) % 2 === 0 ? 0.35 : 0.72), y + T * 0.5);
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
+  function renderDecals() {
+    for (let i = 0; i < manor.decals.length; i++) {
+      const d = manor.decals[i];
+      if (d.x < camera.x - 30 || d.x > camera.x + VIEW_W + 30 || d.y < camera.y - 30 || d.y > camera.y + VIEW_H + 30) {
+        continue;
+      }
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.rotate(d.angle);
+      ctx.scale(d.scale, d.scale);
+      if (d.type === "blood") {
+        ctx.fillStyle = "rgba(92, 14, 22, 0.62)";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 12, 7, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (d.type === "crack") {
+        ctx.strokeStyle = "rgba(8, 6, 8, 0.55)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-8, -3);
+        ctx.lineTo(0, 1);
+        ctx.lineTo(9, -2);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = "rgba(210, 198, 174, 0.35)";
+        ctx.fillRect(-5, -3.5, 10, 7);
+      }
+      ctx.restore();
+    }
+  }
+
+  function renderManorWalls() {
+    const T = manor.tileSize;
+    const startCol = Math.max(0, Math.floor(camera.x / T) - 1);
+    const endCol = Math.min(manor.cols - 1, Math.ceil((camera.x + VIEW_W) / T) + 1);
+    const startRow = Math.max(0, Math.floor(camera.y / T) - 1);
+    const endRow = Math.min(manor.rows - 1, Math.ceil((camera.y + VIEW_H) / T) + 1);
+
+    for (let r = startRow; r <= endRow; r++) {
+      for (let c = startCol; c <= endCol; c++) {
+        const ch = manor.tiles[r][c];
+        const x = c * T;
+        const y = r * T;
+
+        if (ch === "#") {
+          // Gothic stone wall with bevelled cap
+          ctx.fillStyle = "#100e14";
+          ctx.fillRect(x, y, T, T);
+          ctx.fillStyle = "#1b1822";
+          ctx.fillRect(x + 2, y + 2, T - 4, T - 8);
+          ctx.fillStyle = "#29232f";
+          ctx.fillRect(x + 2, y + 2, T - 4, 4);
+          ctx.strokeStyle = "#08070a";
+          ctx.strokeRect(x + 0.5, y + 0.5, T - 1, T - 1);
+        } else if (ch === "T") {
+          // Furniture blocks (heavy oak tables / bookshelves)
+          ctx.fillStyle = "rgba(0,0,0,0.45)";
+          ctx.fillRect(x + 4, y + 8, T - 2, T - 4);
+          ctx.fillStyle = "#352218";
+          ctx.fillRect(x + 3, y + 3, T - 6, T - 6);
+          ctx.fillStyle = "#4c3123";
+          ctx.fillRect(x + 6, y + 6, T - 12, T - 12);
+          ctx.strokeStyle = "#1c110c";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x + 3, y + 3, T - 6, T - 6);
+        } else if (ch === "G") {
+          // Locked or Unlocked Iron Front Gate
+          const unlocked = keysCollected >= TOTAL_KEYS;
+          ctx.fillStyle = unlocked ? "rgba(86, 168, 120, 0.25)" : "#2a1a1f";
+          ctx.fillRect(x, y + 6, T, T - 8);
+          ctx.strokeStyle = unlocked ? "#7ed49e" : "#8b7060";
+          ctx.lineWidth = 3;
+          for (let b = 6; b < T; b += 9) {
+            ctx.beginPath();
+            ctx.moveTo(x + b, y + 4);
+            ctx.lineTo(x + b, y + T - 2);
+            ctx.stroke();
+          }
+          if (!unlocked) {
+            ctx.fillStyle = "#d9a056";
+            ctx.fillRect(x + T / 2 - 4, y + T / 2 - 4, 8, 8);
+          }
+        }
+      }
+    }
+  }
+
+  function renderWardrobes() {
+    for (let i = 0; i < manor.wardrobes.length; i++) {
+      const w = manor.wardrobes[i];
+      ctx.save();
+      ctx.translate(w.x, w.y);
+      ctx.fillStyle = "#2b1c1c";
+      ctx.fillRect(-13, -15, 26, 30);
+      ctx.strokeStyle = "#5c3f34";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-13, -15, 26, 30);
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(0, 14);
+      ctx.stroke();
+      ctx.fillStyle = "#c9a461";
+      ctx.beginPath();
+      ctx.arc(-3, 0, 1.5, 0, Math.PI * 2);
+      ctx.arc(3, 0, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function renderCandelabras() {
+    for (let i = 0; i < manor.candelabras.length; i++) {
+      const c = manor.candelabras[i];
+      const flicker = 0.8 + 0.2 * Math.sin(worldTime * 8.5 + c.phase);
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.fillStyle = "#52412c";
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 188, 92, ${0.85 * flicker})`;
+      ctx.beginPath();
+      ctx.arc(0, -2, 3 * flicker, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#fff6d6";
+      ctx.beginPath();
+      ctx.arc(0, -2, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function renderPickups() {
+    // Brass Keys
+    for (let i = 0; i < manor.keys.length; i++) {
+      const k = manor.keys[i];
+      if (k.collected) continue;
+      const bob = Math.sin(worldTime * 3.8 + k.pulse) * 3;
+      ctx.save();
+      ctx.translate(k.x, k.y + bob);
+
+      // Soft golden halo
+      const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, 18);
+      halo.addColorStop(0, "rgba(245, 204, 98, 0.55)");
+      halo.addColorStop(1, "rgba(245, 204, 98, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Key silhouette
+      ctx.rotate(-0.45);
+      ctx.strokeStyle = "#f2c863";
+      ctx.fillStyle = "#f2c863";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(-6, 0, 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-1, 0);
+      ctx.lineTo(11, 0);
+      ctx.moveTo(6, 0);
+      ctx.lineTo(6, 4.5);
+      ctx.moveTo(9.5, 0);
+      ctx.lineTo(9.5, 3.8);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Batteries
+    for (let i = 0; i < manor.batteries.length; i++) {
+      const b = manor.batteries[i];
+      if (b.collected) continue;
+      ctx.save();
+      ctx.translate(b.x, b.y + Math.sin(worldTime * 3 + i) * 2);
+      ctx.fillStyle = "#223442";
+      ctx.strokeStyle = "#76c4e8";
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(-6, -8, 12, 16);
+      ctx.strokeRect(-6, -8, 12, 16);
+      ctx.fillStyle = "#76c4e8";
+      ctx.fillRect(-3, -10, 6, 3);
+      ctx.fillRect(-3, -2, 6, 6);
+      ctx.restore();
+    }
+
+    // Medkits / Bandages
+    for (let i = 0; i < manor.medkits.length; i++) {
+      const m = manor.medkits[i];
+      if (m.collected) continue;
+      ctx.save();
+      ctx.translate(m.x, m.y + Math.sin(worldTime * 2.6 + i) * 2);
+      ctx.fillStyle = "#dfd7cf";
+      ctx.fillRect(-8, -6, 16, 12);
+      ctx.strokeStyle = "#5b1920";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(-8, -6, 16, 12);
+      ctx.fillStyle = "#bf2636";
+      ctx.fillRect(-2, -4, 4, 8);
+      ctx.fillRect(-4, -2, 8, 4);
+      ctx.restore();
+    }
+  }
+
+  function renderPlayer() {
+    if (!player || player.hiding) return;
+    const blink = player.invulnTimer > 0 && Math.floor(worldTime * 16) % 2 === 0;
+    if (blink) return;
+
+    const bob = player.moving ? Math.sin(player.bobPhase) * 1.4 : 0;
+
+    ctx.save();
+    ctx.translate(player.x, player.y + bob);
+
+    // Shadow
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.beginPath();
+    ctx.ellipse(0, 7, 11, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.rotate(player.angle);
+
+    // Trench coat shoulders
+    ctx.fillStyle = "#4d5563";
+    ctx.beginPath();
+    ctx.ellipse(-1, 0, 9.5, 11.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#1c2026";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Flashlight arm
+    ctx.fillStyle = "#2b2f38";
+    ctx.fillRect(6, 4, 9, 4);
+    ctx.fillStyle = player.flashlightOn ? "#fff5d2" : "#555";
+    ctx.fillRect(14, 4.5, 2, 3);
+
+    // Head
+    ctx.fillStyle = "#d9c2ae";
+    ctx.beginPath();
+    ctx.arc(1, 0, 6.4, 0, Math.PI * 2);
+    ctx.fill();
+    // Hair
+    ctx.fillStyle = "#241916";
+    ctx.beginPath();
+    ctx.arc(-1, 0, 6.2, Math.PI * 0.55, Math.PI * 1.45);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function renderEnemies() {
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e.active) continue;
+
+      // Shadowy trail wisps
+      for (let t = 0; t < e.trail.length; t++) {
+        const pt = e.trail[t];
+        const ratio = t / e.trail.length;
+        ctx.fillStyle = e.isShade
+          ? `rgba(28, 38, 64, ${pt.a * ratio * 0.55})`
+          : `rgba(26, 8, 14, ${pt.a * ratio * 0.6})`;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 6 + ratio * 10, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const hover = Math.sin(e.hoverPhase) * 4;
+      ctx.save();
+      ctx.translate(e.x, e.y + hover);
+
+      // Eerie aura
+      const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, 34);
+      if (e.state === "chase") {
+        aura.addColorStop(0, "rgba(220, 32, 48, 0.45)");
+        aura.addColorStop(1, "rgba(220, 32, 48, 0)");
+      } else {
+        aura.addColorStop(0, e.isShade ? "rgba(88, 130, 190, 0.3)" : "rgba(150, 26, 42, 0.25)");
+        aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+      }
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, 34, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tattered cloak body
+      ctx.fillStyle = e.isShade ? "#0c121e" : "#12090c";
+      ctx.beginPath();
+      ctx.moveTo(0, -18);
+      ctx.bezierCurveTo(16, -12, 18, 6, 12, 17);
+      ctx.lineTo(5, 11 + Math.sin(e.hoverPhase * 1.6) * 3);
+      ctx.lineTo(0, 19);
+      ctx.lineTo(-5, 11 + Math.cos(e.hoverPhase * 1.4) * 3);
+      ctx.lineTo(-12, 17);
+      ctx.bezierCurveTo(-18, 6, -16, -12, 0, -18);
+      ctx.fill();
+
+      // Glowing hollow eyes oriented slightly toward movement
+      const eyeOffsetX = Math.cos(e.angle) * 3.5;
+      const eyeOffsetY = Math.sin(e.angle) * 2.5 - 5;
+      ctx.fillStyle = e.state === "chase" ? "#ff3b4a" : e.isShade ? "#9be2ff" : "#e85461";
+      ctx.beginPath();
+      ctx.arc(eyeOffsetX - 3.6, eyeOffsetY, 2.1, 0, Math.PI * 2);
+      ctx.arc(eyeOffsetX + 3.6, eyeOffsetY, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  function renderBloodRipples() {
+    for (let i = 0; i < bloodRipples.length; i++) {
+      const r = bloodRipples[i];
+      ctx.strokeStyle = `rgba(210, 34, 48, ${r.life})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  function renderDustMotes() {
+    for (let i = 0; i < dustMotes.length; i++) {
+      const m = dustMotes[i];
+      if (m.x < camera.x || m.x > camera.x + VIEW_W || m.y < camera.y || m.y > camera.y + VIEW_H) continue;
+      ctx.fillStyle = `rgba(232, 222, 200, ${m.alpha})`;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function renderLightingOverlay() {
+    // Base pitch-indigo darkness (lighter on Title screen & during lightning flashes)
+    const baseDark =
+      gameState === STATE.TITLE
+        ? 0.68
+        : Math.max(0.28, 0.93 - lightningAlpha);
+
+    lightCtx.globalCompositeOperation = "source-over";
+    lightCtx.clearRect(0, 0, VIEW_W, VIEW_H);
+    lightCtx.fillStyle = `rgba(4, 5, 11, ${baseDark})`;
+    lightCtx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    // Cut out light sources
+    lightCtx.globalCompositeOperation = "destination-out";
+
+    // Flickering warm candelabra pools
+    for (let i = 0; i < manor.candelabras.length; i++) {
+      const c = manor.candelabras[i];
+      const sx = c.x - camera.x;
+      const sy = c.y - camera.y;
+      if (sx < -120 || sx > VIEW_W + 120 || sy < -120 || sy > VIEW_H + 120) continue;
+      const r = 92 + Math.sin(worldTime * 7.2 + c.phase) * 9;
+      const g = lightCtx.createRadialGradient(sx, sy, 6, sx, sy, r);
+      g.addColorStop(0, "rgba(0,0,0,0.88)");
+      g.addColorStop(0.55, "rgba(0,0,0,0.36)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      lightCtx.fillStyle = g;
+      lightCtx.beginPath();
+      lightCtx.arc(sx, sy, r, 0, Math.PI * 2);
+      lightCtx.fill();
+    }
+
+    // Subtle key shimmer visible in dark rooms
+    for (let i = 0; i < manor.keys.length; i++) {
+      const k = manor.keys[i];
+      if (k.collected) continue;
+      const sx = k.x - camera.x;
+      const sy = k.y - camera.y;
+      const g = lightCtx.createRadialGradient(sx, sy, 2, sx, sy, 48);
+      g.addColorStop(0, "rgba(0,0,0,0.72)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      lightCtx.fillStyle = g;
+      lightCtx.beginPath();
+      lightCtx.arc(sx, sy, 48, 0, Math.PI * 2);
+      lightCtx.fill();
+    }
+
+    // Exit gate glow
+    const gateX = manor.exitZone.centerX - camera.x;
+    const gateY = manor.exitZone.centerY - camera.y;
+    const gateR = keysCollected >= TOTAL_KEYS ? 155 : 70;
+    const gateGrad = lightCtx.createRadialGradient(gateX, gateY, 8, gateX, gateY, gateR);
+    gateGrad.addColorStop(0, "rgba(0,0,0,0.85)");
+    gateGrad.addColorStop(1, "rgba(0,0,0,0)");
+    lightCtx.fillStyle = gateGrad;
+    lightCtx.beginPath();
+    lightCtx.arc(gateX, gateY, gateR, 0, Math.PI * 2);
+    lightCtx.fill();
+
+    // Player proximity glow & directional flashlight cone
+    if (gameState !== STATE.TITLE && player) {
+      const px = player.x - camera.x;
+      const py = player.y - camera.y;
+      const haloR = player.hiding ? 44 : 88;
+      const pGrad = lightCtx.createRadialGradient(px, py, 6, px, py, haloR);
+      pGrad.addColorStop(0, player.hiding ? "rgba(0,0,0,0.52)" : "rgba(0,0,0,0.78)");
+      pGrad.addColorStop(1, "rgba(0,0,0,0)");
+      lightCtx.fillStyle = pGrad;
+      lightCtx.beginPath();
+      lightCtx.arc(px, py, haloR, 0, Math.PI * 2);
+      lightCtx.fill();
+
+      if (player.flashlightOn && !player.hiding && player.flickerFactor > 0.05) {
+        const beamLen = 305;
+        const spread = 0.44;
+        lightCtx.save();
+        lightCtx.translate(px, py);
+        lightCtx.rotate(player.angle);
+        const beam = lightCtx.createRadialGradient(12, 0, 10, 12, 0, beamLen);
+        beam.addColorStop(0, `rgba(0,0,0,${0.98 * player.flickerFactor})`);
+        beam.addColorStop(0.6, `rgba(0,0,0,${0.72 * player.flickerFactor})`);
+        beam.addColorStop(1, "rgba(0,0,0,0)");
+        lightCtx.fillStyle = beam;
+        lightCtx.beginPath();
+        lightCtx.moveTo(4, 0);
+        lightCtx.arc(4, 0, beamLen, -spread, spread);
+        lightCtx.closePath();
+        lightCtx.fill();
+        lightCtx.restore();
+      }
+    }
+
+    // Composite darkness onto main canvas
+    ctx.drawImage(lightCanvas, 0, 0);
+
+    // Warm additive flashlight tint for realism
+    if (gameState !== STATE.TITLE && player && player.flashlightOn && !player.hiding) {
+      const px = player.x - camera.x;
+      const py = player.y - camera.y;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.translate(px, py);
+      ctx.rotate(player.angle);
+      const tint = ctx.createRadialGradient(12, 0, 4, 12, 0, 290);
+      tint.addColorStop(0, `rgba(255, 232, 186, ${0.18 * player.flickerFactor})`);
+      tint.addColorStop(0.55, `rgba(255, 210, 145, ${0.06 * player.flickerFactor})`);
+      tint.addColorStop(1, "rgba(255, 210, 145, 0)");
+      ctx.fillStyle = tint;
+      ctx.beginPath();
+      ctx.moveTo(4, 0);
+      ctx.arc(4, 0, 290, -0.43, 0.43);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function renderAtmosphereFX() {
+    // Proximity crimson pulse & interference when Wraith is near
+    let threat = 0;
+    if (gameState === STATE.PLAYING && player) {
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (!e.active) continue;
+        const d = Math.hypot(player.x - e.x, player.y - e.y);
+        threat = Math.max(threat, Math.max(0, 1 - d / 320));
+      }
+    }
+
+    const pulse = (Math.sin(worldTime * 8) * 0.5 + 0.5) * threat * 0.28 + damageFlash * 0.45;
+    if (pulse > 0.01) {
+      const g = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.25, VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.62);
+      g.addColorStop(0, "rgba(180, 18, 30, 0)");
+      g.addColorStop(1, `rgba(165, 16, 28, ${Math.min(0.68, pulse)})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
+
+    // Subtle analog static bars when threat is very high
+    if (threat > 0.35 && gameState === STATE.PLAYING) {
+      const count = Math.floor(threat * 9);
+      for (let i = 0; i < count; i++) {
+        const y = Math.random() * VIEW_H;
+        const h = 1 + Math.random() * 2;
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.03 + Math.random() * threat * 0.08})`;
+        ctx.fillRect(0, y, VIEW_W, h);
+      }
+    }
+
+    // Wardrobe peephole vignette when hiding
+    if (player && player.hiding && gameState === STATE.PLAYING) {
+      ctx.fillStyle = "rgba(0,0,0,0.68)";
+      ctx.fillRect(0, 0, VIEW_W * 0.28, VIEW_H);
+      ctx.fillRect(VIEW_W * 0.72, 0, VIEW_W * 0.28, VIEW_H);
+      ctx.fillStyle = "rgba(0,0,0,0.52)";
+      ctx.fillRect(0, 0, VIEW_W, 42);
+      ctx.fillRect(0, VIEW_H - 42, VIEW_W, 42);
+      // Slats
+      ctx.fillStyle = "rgba(0,0,0,0.72)";
+      for (let x = VIEW_W * 0.32; x < VIEW_W * 0.7; x += 68) {
+        ctx.fillRect(x, 0, 10, VIEW_H);
+      }
+    }
+
+    // Brief lightning wash
+    if (lightningAlpha > 0.01) {
+      ctx.fillStyle = `rgba(210, 224, 255, ${lightningAlpha * 0.28})`;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
+  }
+
+  function renderHUD() {
+    ctx.save();
+
+    // Top-left status panel
+    ctx.fillStyle = "rgba(8, 7, 12, 0.74)";
+    ctx.strokeStyle = "rgba(145, 52, 62, 0.42)";
+    ctx.lineWidth = 1;
+    ctx.fillRect(16, 14, 206, 92);
+    ctx.strokeRect(16.5, 14.5, 205, 91);
+
+    const drawBar = (y, label, val, max, color, lowColor) => {
+      const pct = Math.max(0, Math.min(1, val / max));
+      ctx.font = "600 10px Consolas, monospace";
+      ctx.fillStyle = "#cfc5ba";
+      ctx.textAlign = "left";
+      ctx.fillText(label, 26, y + 8);
+      ctx.textAlign = "right";
+      ctx.fillText(`${Math.round(val)}%`, 212, y + 8);
+      ctx.fillStyle = "rgba(255,255,255,0.09)";
+      ctx.fillRect(26, y + 12, 186, 6);
+      ctx.fillStyle = pct < 0.28 && lowColor ? lowColor : color;
+      ctx.fillRect(26, y + 12, 186 * pct, 6);
+    };
+
+    drawBar(22, "HEALTH", player.health, player.maxHealth, "#c63747", "#ff263d");
+    drawBar(44, "STAMINA", player.stamina, player.maxStamina, "#6fa887", "#d9a056");
+    drawBar(66, player.flashlightOn ? "LIGHT ON" : "LIGHT OFF", player.battery, player.maxBattery, "#e8c26b", "#df3a4b");
+
+    // Key slots below bars
+    ctx.font = "600 10px Consolas, monospace";
+    ctx.textAlign = "left";
+    ctx.fillStyle = keysCollected >= TOTAL_KEYS ? "#7ed49e" : "#e8c26b";
+    ctx.fillText(
+      keysCollected >= TOTAL_KEYS ? "GATE UNLOCKED!" : `KEYS: ${keysCollected} / ${TOTAL_KEYS}`,
+      26,
+      97
+    );
+    for (let i = 0; i < TOTAL_KEYS; i++) {
+      ctx.fillStyle = i < keysCollected ? "#f2c863" : "rgba(255,255,255,0.12)";
+      ctx.strokeStyle = i < keysCollected ? "#fff1be" : "rgba(242,200,99,0.4)";
+      ctx.beginPath();
+      ctx.arc(166 + i * 14, 93, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Top-right fog-of-war Minimap
+    renderMinimap();
+
+    // Directional escape arrow once all 4 keys are found
+    if (keysCollected >= TOTAL_KEYS) {
+      const dx = manor.exitZone.centerX - player.x;
+      const dy = manor.exitZone.centerY - player.y;
+      const ang = Math.atan2(dy, dx);
+      const ax = VIEW_W / 2 + Math.cos(ang) * 44;
+      const ay = VIEW_H - 58;
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.rotate(ang);
+      ctx.fillStyle = "#7ed49e";
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.lineTo(-6, -6);
+      ctx.lineTo(-3, 0);
+      ctx.lineTo(-6, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Room name fade banner
+    if (roomBanner.timer > 0) {
+      const alpha = Math.min(1, roomBanner.timer * 1.1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = '600 18px "Palatino Linotype", Georgia, serif';
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#f2e7d8";
+      ctx.shadowColor = "rgba(0,0,0,0.9)";
+      ctx.shadowBlur = 10;
+      ctx.fillText(roomBanner.text, VIEW_W / 2, 40);
+      ctx.restore();
+    }
+
+    // Event Toast
+    if (toast.timer > 0) {
+      const alpha = Math.min(1, toast.timer * 1.4);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = "600 12px Consolas, monospace";
+      ctx.textAlign = "center";
+      const metrics = ctx.measureText(toast.text);
+      const bw = metrics.width + 26;
+      ctx.fillStyle = "rgba(8, 7, 12, 0.78)";
+      ctx.fillRect(VIEW_W / 2 - bw / 2, 54, bw, 26);
+      ctx.strokeStyle = toast.color;
+      ctx.globalAlpha = alpha * 0.65;
+      ctx.strokeRect(VIEW_W / 2 - bw / 2 + 0.5, 54.5, bw - 1, 25);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = toast.color;
+      ctx.fillText(toast.text, VIEW_W / 2, 71);
+      ctx.restore();
+    }
+
+    // Bottom contextual prompt
+    if (promptText) {
+      ctx.font = "600 12px Consolas, monospace";
+      ctx.textAlign = "center";
+      const w = ctx.measureText(promptText).width + 28;
+      ctx.fillStyle = "rgba(8, 7, 12, 0.82)";
+      ctx.fillRect(VIEW_W / 2 - w / 2, VIEW_H - 42, w, 26);
+      ctx.strokeStyle = "rgba(217, 160, 86, 0.6)";
+      ctx.strokeRect(VIEW_W / 2 - w / 2 + 0.5, VIEW_H - 41.5, w - 1, 25);
+      ctx.fillStyle = "#f2e7d8";
+      ctx.fillText(promptText, VIEW_W / 2, VIEW_H - 25);
+    }
+
+    ctx.restore();
+  }
+
+  function renderMinimap() {
+    const scale = 3.5;
+    const mw = manor.cols * scale;
+    const mh = manor.rows * scale;
+    const ox = VIEW_W - mw - 16;
+    const oy = 14;
+
+    ctx.fillStyle = "rgba(6, 6, 10, 0.76)";
+    ctx.fillRect(ox - 4, oy - 4, mw + 8, mh + 8);
+    ctx.strokeStyle = "rgba(145, 52, 62, 0.42)";
+    ctx.strokeRect(ox - 3.5, oy - 3.5, mw + 7, mh + 7);
+
+    for (let r = 0; r < manor.rows; r++) {
+      for (let c = 0; c < manor.cols; c++) {
+        if (!manor.explored[r][c]) continue;
+        const ch = manor.tiles[r][c];
+        if (ch === "#") ctx.fillStyle = "#4b4048";
+        else if (ch === "G") ctx.fillStyle = keysCollected >= TOTAL_KEYS ? "#7ed49e" : "#c63747";
+        else if (ch === "T") ctx.fillStyle = "#3a2920";
+        else ctx.fillStyle = "#1b1820";
+        ctx.fillRect(ox + c * scale, oy + r * scale, scale, scale);
+      }
+    }
+
+    // Player dot
+    const px = ox + (player.x / manor.tileSize) * scale;
+    const py = oy + (player.y / manor.tileSize) * scale;
+    ctx.fillStyle = "#f2e7d8";
+    ctx.beginPath();
+    ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Timer below minimap
+    ctx.font = "600 10px Consolas, monospace";
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#9e948c";
+    ctx.fillText(formatTime(elapsedTime), ox + mw, oy + mh + 15);
+  }
+
+  // --- Main Loop ---
+  function loop(timestamp) {
+    if (!lastTimestamp) lastTimestamp = timestamp;
+    const rawDt = (timestamp - lastTimestamp) / 1000;
+    lastTimestamp = timestamp;
+    const dt = Math.min(rawDt, 0.05); // clamp dt for stability after tab switch
+
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // --- Input & Event Listeners ---
+  function mapMouseToCanvas(evt) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = VIEW_W / rect.width;
+    const scaleY = VIEW_H / rect.height;
+    mouse.x = (evt.clientX - rect.left) * scaleX;
+    mouse.y = (evt.clientY - rect.top) * scaleY;
+    mouse.active = true;
+  }
+
+  canvas.addEventListener("mousemove", mapMouseToCanvas);
+  canvas.addEventListener("contextmenu", (evt) => {
+    evt.preventDefault();
+    toggleFlashlight();
+  });
+
+  window.addEventListener("keydown", (evt) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(evt.code)) {
+      evt.preventDefault();
+    }
+    keysDown.add(evt.code);
+
+    if (evt.repeat) return;
+
+    if (evt.code === "KeyM") {
+      const muted = audio.toggleMute();
+      ui.audioIcon.textContent = muted ? "SFX OFF" : "SFX ON";
+    } else if (evt.code === "KeyF") {
+      toggleFlashlight();
+    } else if (evt.code === "KeyE") {
+      tryInteract();
+    } else if (evt.code === "Escape" || evt.code === "KeyP") {
+      if (gameState === STATE.PLAYING) setState(STATE.PAUSED);
+      else if (gameState === STATE.PAUSED) setState(STATE.PLAYING);
+    } else if (evt.code === "Enter" && gameState === STATE.TITLE) {
+      audio.init();
+      resetGame(STATE.PLAYING);
+    }
+  });
+
+  window.addEventListener("keyup", (evt) => {
+    keysDown.delete(evt.code);
+  });
+
+  window.addEventListener("blur", () => {
+    keysDown.clear();
+  });
+
+  // UI Buttons
+  ui.startBtn.addEventListener("click", () => {
+    audio.init();
+    resetGame(STATE.PLAYING);
+  });
+  ui.resumeBtn.addEventListener("click", () => setState(STATE.PLAYING));
+  ui.restartFromPauseBtn.addEventListener("click", () => {
+    audio.init();
+    resetGame(STATE.PLAYING);
+  });
+  ui.retryBtn.addEventListener("click", () => {
+    audio.init();
+    resetGame(STATE.PLAYING);
+  });
+  ui.playAgainBtn.addEventListener("click", () => {
+    audio.init();
+    resetGame(STATE.PLAYING);
+  });
+  ui.pauseBtn.addEventListener("click", () => {
+    if (gameState === STATE.PLAYING) setState(STATE.PAUSED);
+    else if (gameState === STATE.PAUSED) setState(STATE.PLAYING);
+  });
+  ui.audioToggleBtn.addEventListener("click", () => {
+    audio.init();
+    const muted = audio.toggleMute();
+    ui.audioIcon.textContent = muted ? "SFX OFF" : "SFX ON";
+  });
+
+  // Touch Controls
+  document.querySelectorAll(".touch-dpad button[data-dir]").forEach((btn) => {
+    const dir = btn.dataset.dir;
+    const setDir = (on) => (evt) => {
+      evt.preventDefault();
+      touchState[dir] = on;
+    };
+    btn.addEventListener("touchstart", setDir(true), { passive: false });
+    btn.addEventListener("touchend", setDir(false), { passive: false });
+    btn.addEventListener("touchcancel", setDir(false), { passive: false });
+  });
+
+  if (ui.touchLightBtn) {
+    ui.touchLightBtn.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      toggleFlashlight();
+    }, { passive: false });
+  }
+  if (ui.touchInteractBtn) {
+    ui.touchInteractBtn.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      tryInteract();
+    }, { passive: false });
+  }
+  if (ui.touchSprintBtn) {
+    ui.touchSprintBtn.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      touchState.sprint = true;
+    }, { passive: false });
+    ui.touchSprintBtn.addEventListener("touchend", (e) => {
+      e.preventDefault();
+      touchState.sprint = false;
+    }, { passive: false });
+  }
+
+  // Boot the game in Title mode with the live haunted manor background
+  resetGame(STATE.TITLE);
+  requestAnimationFrame(loop);
+})();

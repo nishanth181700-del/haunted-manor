@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>HAUNTED MANOR - THE FINAL NIGHTMARE</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <main class="viewport-shell">
+    <header class="game-header">
+      <div class="title-mark">
+        <span class="title-main">HAUNTED MANOR</span>
+        <span class="title-sub">THE FINAL NIGHTMARE</span>
+      </div>
+      <div class="header-actions">
+        <button id="audioToggleBtn" class="icon-btn" type="button" title="Toggle Sound (M)" aria-label="Toggle Sound">
+          <span id="audioIcon">SFX ON</span>
+        </button>
+        <button id="pauseBtn" class="icon-btn" type="button" title="Pause (Esc / P)" aria-label="Pause Game" hidden>
+          PAUSE
+        </button>
+      </div>
+    </header>
+
+    <section class="game-container" id="gameContainer" aria-label="Haunted Manor Game Area">
+      <canvas id="gameCanvas" width="960" height="540">
+        Your browser does not support the HTML5 Canvas element required to play Haunted Manor - The Final Nightmare.
+      </canvas>
+
+      <!-- Subtle CSS atmosphere overlay -->
+      <div class="crt-overlay" aria-hidden="true"></div>
+      <div class="vignette-overlay" aria-hidden="true"></div>
+
+      <!-- Context-missing fallback -->
+      <div id="contextError" class="overlay-screen" hidden>
+        <div class="overlay-card">
+          <h1>RENDERER UNAVAILABLE</h1>
+          <p>Unable to initialize the 2D rendering context for this browser.</p>
+        </div>
+      </div>
+
+      <!-- Title Overlay -->
+      <div id="titleOverlay" class="overlay-screen overlay-title">
+        <div class="overlay-card title-card">
+          <p class="eyebrow">A SURVIVAL HORROR EXPERIENCE</p>
+          <h1 class="game-logo">
+            HAUNTED MANOR
+            <span>THE FINAL NIGHTMARE</span>
+          </h1>
+          <p class="tagline">
+            Find the <strong>4 Manor Keys</strong>, avoid what stalks the halls, and unlock the front gate before dawn never comes.
+          </p>
+          <div class="btn-row">
+            <button id="startBtn" class="primary-btn" type="button">ENTER THE MANOR</button>
+          </div>
+          <div class="controls-grid" aria-label="Game Controls">
+            <div><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</div>
+            <div><kbd>Shift</kbd> Sprint</div>
+            <div><kbd>Mouse</kbd> Aim Light</div>
+            <div><kbd>F</kbd> / <kbd>R-Click</kbd> Flashlight</div>
+            <div><kbd>E</kbd> Hide / Interact</div>
+            <div><kbd>P</kbd> / <kbd>Esc</kbd> Pause</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pauseOverlay" class="overlay-screen" hidden>
+        <div class="overlay-card">
+          <p class="eyebrow">THE DARKNESS WAITS</p>
+          <h2>PAUSED</h2>
+          <div class="btn-row vertical">
+            <button id="resumeBtn" class="primary-btn" type="button">RESUME</button>
+            <button id="restartFromPauseBtn" class="secondary-btn" type="button">RESTART</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div id="gameOverOverlay" class="overlay-screen" hidden>
+        <div class="overlay-card danger-card">
+          <p class="eyebrow">CONSUMED BY THE MANOR</p>
+          <h2>YOU DID NOT ESCAPE</h2>
+          <p class="stats-summary" id="gameOverStats"></p>
+          <div class="btn-row">
+            <button id="retryBtn" class="primary-btn danger-btn" type="button">TRY AGAIN</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Victory Overlay -->
+      <div id="victoryOverlay" class="overlay-screen" hidden>
+        <div class="overlay-card victory-card">
+          <p class="eyebrow">THE GATE OPENS AT LAST</p>
+          <h2>NIGHTMARE SURVIVED</h2>
+          <p class="stats-summary" id="victoryStats"></p>
+          <div class="btn-row">
+            <button id="playAgainBtn" class="primary-btn" type="button">PLAY AGAIN</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile Touch Controls (shown only on touch devices) -->
+      <div id="touchControls" class="touch-controls" aria-hidden="true">
+        <div class="touch-dpad">
+          <button type="button" data-dir="up" aria-label="Up">▲</button>
+          <button type="button" data-dir="left" aria-label="Left">◀</button>
+          <button type="button" data-dir="down" aria-label="Down">▼</button>
+          <button type="button" data-dir="right" aria-label="Right">▶</button>
+        </div>
+        <div class="touch-actions">
+          <button type="button" id="touchLightBtn">LIGHT</button>
+          <button type="button" id="touchInteractBtn">USE</button>
+          <button type="button" id="touchSprintBtn">RUN</button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="game-footer">
+      <span>960×540 CANVAS</span>
+      <span class="dot">•</span>
+      <span id="statusReadout">INITIALIZING...</span>
+      <span class="dot">•</span>
+      <span><kbd>M</kbd> MUTE</span>
+    </footer>
+  </main>
+
+  <script src="audio.js"></script>
+  <script src="manor.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
