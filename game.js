@@ -254,6 +254,7 @@
       lastSeenY: spawn.y,
       searchTimer: 0,
       stateCooldown: 0,
+      stunTimer: 0,
       hoverPhase: Math.random() * Math.PI * 2,
       speedPatrol: Math.round(spd.patrol * style.speedMult),
       speedInvestigate: Math.round(spd.investigate * style.speedMult),
@@ -807,8 +808,16 @@
       const e = enemies[i];
       if (!e.active) continue;
 
-      e.hoverPhase += dt * (e.state === "chase" ? 7.2 : 3.2);
+      const hFreq = (e.style && e.style.hoverFreq) || 3.2;
+      e.hoverPhase += dt * (e.state === "chase" ? hFreq * 1.9 : hFreq);
       if (e.stateCooldown > 0) e.stateCooldown -= dt;
+
+      // Temporary stunned state — pauses movement and shivers
+      if (e.stunTimer > 0) {
+        e.stunTimer = Math.max(0, e.stunTimer - dt);
+        e.x += (Math.random() - 0.5) * 1.1;
+        continue;
+      }
 
       // Record shadowy trail
       e.trail.push({ x: e.x, y: e.y, a: 0.45 });
@@ -934,6 +943,7 @@
         player.health = Math.max(0, player.health - dmg);
         damageTaken += dmg;
         player.invulnTimer = 1.65;
+        e.stunTimer = 2.4; // Temporary stun on hit so player can escape
         damageFlash = 0.85;
         shakeMag = 10;
         bloodRipples.push({ x: player.x, y: player.y, r: 8, life: 0.7 });
